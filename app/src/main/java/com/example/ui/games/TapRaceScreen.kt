@@ -73,12 +73,8 @@ import com.example.model.defaultRaceStyles
 import com.example.ui.components.ArcadeBackdrop
 import com.example.ui.components.CountdownOverlay
 import com.example.ui.components.InGameUtilityBar
-import com.example.ui.components.PowerUpType
-import com.example.ui.components.drawPowerUpOrb
 import com.example.ui.components.drawRaceTrack
 import com.example.ui.components.drawRaceVehicle
-import com.example.ui.components.drawShieldRing
-import com.example.ui.components.drawSpeedAura
 import com.example.ui.theme.ArcadeBgDeep
 import com.example.ui.theme.ArcadeBorder
 import com.example.ui.theme.ArcadeGold
@@ -97,17 +93,7 @@ private class RaceParticipant(
     var botTimer: Float = 0.25f,
     val botPace: Float = 0.20f, // seconds per tap
     var pulse: Float = 0f,
-    var finishTime: Float = 0f,
-    var speedBoostTimer: Float = 0f,
-    var shieldTimer: Float = 0f,
-    var shieldTapCounter: Int = 0
-)
-
-private data class RacePowerUp(
-    val laneIdx: Int,
-    val progressPos: Float,
-    val type: PowerUpType,
-    var collected: Boolean = false
+    var finishTime: Float = 0f
 )
 
 private data class RaceSpark(
@@ -126,13 +112,11 @@ fun TapRaceScreen(
     raceStyles: Map<PlayerId, RaceStyle> = defaultRaceStyles(),
     tabletopMode: Boolean,
     soundEnabled: Boolean,
-    musicPlaying: Boolean,
     soundEngine: SoundEngine,
     onHome: () -> Unit,
     onRestart: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleTabletop: () -> Unit,
-    onOpenMusic: () -> Unit,
     onRoundFinished: (RoundResult) -> Unit
 ) {
     val defaultStyles = remember { defaultRaceStyles() }
@@ -157,15 +141,6 @@ fun TapRaceScreen(
     }
 
     val sparks = remember { mutableStateListOf<RaceSpark>() }
-    val trackPowerUps = remember(playerCount) {
-        mutableStateListOf<RacePowerUp>().apply {
-            val kinds = PowerUpType.entries
-            racers.indices.forEach { lane ->
-                add(RacePowerUp(lane, 0.27f + (lane % 2) * 0.04f, kinds[Random.nextInt(kinds.size)]))
-                add(RacePowerUp(lane, 0.64f - (lane % 2) * 0.04f, kinds[Random.nextInt(kinds.size)]))
-            }
-        }
-    }
     var countdown by remember { mutableIntStateOf(3) }
     var frameTick by remember { mutableLongStateOf(0L) }
     var elapsedSec by remember { mutableFloatStateOf(0f) }
@@ -203,30 +178,9 @@ fun TapRaceScreen(
         val r = racers[idx]
         if (r.taps >= TARGET_TAPS) return
 
-        // Speed power-up grants double-tap nitro; Shield grants +1 extra every 3 taps!
-        var step = if (r.speedBoostTimer > 0f) 2 else 1
-        if (r.shieldTimer > 0f) {
-            r.shieldTapCounter++
-            if (r.shieldTapCounter % 3 == 0) step += 1
-        }
-        r.taps = (r.taps + step).coerceAtMost(TARGET_TAPS)
+        // Pure skill-based race: every tap counts equally (+1 step)
+        r.taps = (r.taps + 1).coerceAtMost(TARGET_TAPS)
         r.pulse = 1f
-        val progress = (r.taps.toFloat() / TARGET_TAPS).coerceIn(0f, 1f)
-
-        // Check on-track Power-Up pickups along this racer's lane
-        for (pu in trackPowerUps) {
-            if (pu.laneIdx == idx && !pu.collected && progress >= pu.progressPos) {
-                pu.collected = true
-                emitLaneSparks(idx, pu.progressPos, pu.type.glowColor, 14)
-                if (fromHuman) soundEngine.playPowerUp()
-                when (pu.type) {
-                    PowerUpType.SPEED -> r.speedBoostTimer = 4.0f
-                    PowerUpType.BONUS_POINTS -> r.taps = (r.taps + 4).coerceAtMost(TARGET_TAPS)
-                    PowerUpType.SHIELD -> r.shieldTimer = 5.0f
-                }
-            }
-        }
-
         val updatedProg = (r.taps.toFloat() / TARGET_TAPS).coerceIn(0f, 1f)
         emitLaneSparks(idx, updatedProg, styleFor(r.id).color.glowColor, if (fromHuman) 6 else 3)
         if (fromHuman) {
@@ -270,8 +224,6 @@ fun TapRaceScreen(
                     val target = (r.taps.toFloat() / TARGET_TAPS).coerceIn(0f, 1f)
                     r.visualProgress += (target - r.visualProgress) * (dt * 16f).coerceAtMost(1f)
                     if (r.pulse > 0f) r.pulse = (r.pulse - dt * 5f).coerceAtLeast(0f)
-                    if (r.speedBoostTimer > 0f) r.speedBoostTimer = (r.speedBoostTimer - dt).coerceAtLeast(0f)
-                    if (r.shieldTimer > 0f) r.shieldTimer = (r.shieldTimer - dt).coerceAtLeast(0f)
 
                     if (r.isBot && !finished) {
                         r.botTimer -= dt
@@ -355,12 +307,10 @@ fun TapRaceScreen(
                         soundEnabled = soundEnabled,
                         tabletopMode = tabletopMode,
                         showTabletopToggle = false,
-                        musicPlaying = musicPlaying,
                         onHome = safeHome,
                         onRestart = safeRestart,
                         onToggleSound = onToggleSound,
-                        onToggleTabletop = onToggleTabletop,
-                        onOpenMusic = onOpenMusic
+                        onToggleTabletop = onToggleTabletop
                     )
                 }
                 2 -> {
@@ -379,12 +329,10 @@ fun TapRaceScreen(
                             soundEnabled = soundEnabled,
                             tabletopMode = tabletopMode,
                             showTabletopToggle = true,
-                            musicPlaying = musicPlaying,
                             onHome = safeHome,
                             onRestart = safeRestart,
                             onToggleSound = onToggleSound,
-                            onToggleTabletop = onToggleTabletop,
-                            onOpenMusic = onOpenMusic
+                            onToggleTabletop = onToggleTabletop
                         )
                     }
                 }
@@ -445,12 +393,10 @@ fun TapRaceScreen(
                         soundEnabled = soundEnabled,
                         tabletopMode = tabletopMode,
                         showTabletopToggle = true,
-                        musicPlaying = musicPlaying,
                         onHome = safeHome,
                         onRestart = safeRestart,
                         onToggleSound = onToggleSound,
-                        onToggleTabletop = onToggleTabletop,
-                        onOpenMusic = onOpenMusic
+                        onToggleTabletop = onToggleTabletop
                     )
                 }
 
@@ -503,18 +449,6 @@ fun TapRaceScreen(
                                     )
                                 }
 
-                                // Glowing collectible on-track Power-Up orbs
-                                for (pu in trackPowerUps) {
-                                    if (pu.laneIdx != idx || pu.collected) continue
-                                    val px = startX + pu.progressPos * trackLen
-                                    drawPowerUpOrb(
-                                        center = Offset(px, cy),
-                                        radius = (laneH * 0.25f).coerceIn(9f, 14f),
-                                        type = pu.type,
-                                        timeSec = elapsedSec
-                                    )
-                                }
-
                                 // Player lane start badge
                                 drawCircle(
                                     color = style.color.color,
@@ -522,20 +456,12 @@ fun TapRaceScreen(
                                     center = Offset(12.dp.toPx(), cy)
                                 )
 
-                                // Active Power-Up aura behind vehicle
-                                if (r.speedBoostTimer > 0f) {
-                                    drawSpeedAura(Offset(vx, cy), vehicleLen * 0.62f, elapsedSec)
-                                }
-                                if (r.shieldTimer > 0f) {
-                                    drawShieldRing(Offset(vx, cy), vehicleLen * 0.66f, elapsedSec)
-                                }
-
                                 // Detailed car or motorcycle with exhaust flame!
                                 drawRaceVehicle(
                                     center = Offset(vx, cy),
                                     length = vehicleLen,
                                     style = style,
-                                    boostPulse = r.pulse.coerceAtLeast(if (r.speedBoostTimer > 0f) 0.7f else 0f)
+                                    boostPulse = r.pulse
                                 )
                             }
                         }

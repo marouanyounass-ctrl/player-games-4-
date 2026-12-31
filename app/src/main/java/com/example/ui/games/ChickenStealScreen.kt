@@ -84,10 +84,21 @@ private const val NEST_RADIUS = 0.115f
 private const val RUNNER_RADIUS = 0.044f
 private const val INITIAL_CHICKS = 12
 
+private const val CHICK_FLEE_RADIUS = 0.22f
+private const val CHICK_MAX_FLEE_SPEED = 0.22f
+private const val CHICK_WANDER_SPEED = 0.065f
+private const val CHICK_BOUNDS_MIN = 0.16f
+private const val CHICK_BOUNDS_MAX = 0.84f
+
 private data class FreeChicken(
     var x: Float,
     var y: Float,
-    val phase: Float
+    val phase: Float,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var wanderAngle: Float = Random.nextFloat() * 6.283f,
+    var wanderTimer: Float = 0.6f + Random.nextFloat() * 1.4f,
+    var scaredTimer: Float = 0f
 )
 
 private class ChickenRunner(
@@ -138,13 +149,11 @@ fun ChickenStealScreen(
     aiDifficulty: AiDifficulty = AiDifficulty.MEDIUM,
     tabletopMode: Boolean,
     soundEnabled: Boolean,
-    musicPlaying: Boolean,
     soundEngine: SoundEngine,
     onHome: () -> Unit,
     onRestart: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleTabletop: () -> Unit,
-    onOpenMusic: () -> Unit,
     onRoundFinished: (RoundResult) -> Unit
 ) {
     val s = LocalStrings.current
@@ -325,6 +334,91 @@ fun ChickenStealScreen(
                     respawnTimer = 4.2f
                     if (freeChicks.size < 6) {
                         repeat(2) { spawnCenterChick() }
+                    }
+                }
+
+                // Natural interactive fleeing & wandering behavior for loose chickens
+                for (c in freeChicks) {
+                    var fleeX = 0f
+                    var fleeY = 0f
+                    var threatened = false
+                    for (r in runners) {
+                        val dx = c.x - r.x
+                        val dy = c.y - r.y
+                        val dist = hypot(dx, dy)
+                        if (dist in 0.001f..CHICK_FLEE_RADIUS) {
+                            threatened = true
+                            val urgency = (1f - dist / CHICK_FLEE_RADIUS).coerceIn(0f, 1f)
+                            val nx = dx / dist
+                            val ny = dy / dist
+                            // Subtle playful weave so chickens dodge organically rather than straight lines
+                            val weave = sin(animTime * 6.5f + c.phase) * 0.28f
+                            fleeX += (nx - ny * weave) * (0.45f + urgency * 0.95f)
+                            fleeY += (ny + nx * weave) * (0.45f + urgency * 0.95f)
+                        }
+                    }
+
+                    if (threatened) {
+                        c.scaredTimer = 0.45f
+                        val fLen = hypot(fleeX, fleeY).coerceAtLeast(0.001f)
+                        val fx = fleeX / fLen
+                        val fy = fleeY / fLen
+                        c.vx += fx * 0.95f * dt
+                        c.vy += fy * 0.95f * dt
+                    } else {
+                        if (c.scaredTimer > 0f) c.scaredTimer = (c.scaredTimer - dt).coerceAtLeast(0f)
+                        c.wanderTimer -= dt
+                        if (c.wanderTimer <= 0f) {
+                            c.wanderTimer = 0.8f + Random.nextFloat() * 1.4f
+                            // Bias gently back toward center pen when idle
+                            val toCenterX = 0.5f - c.x
+                            val toCenterY = 0.5f - c.y
+                            c.wanderAngle = if (hypot(toCenterX, toCenterY) > PEN_RADIUS * 0.9f) {
+                                atan2(toCenterY, toCenterX) + (Random.nextFloat() - 0.5f) * 1.1f
+                            } else {
+                                Random.nextFloat() * (2f * PI.toFloat())
+                            }
+                        }
+                        c.vx += cos(c.wanderAngle) * CHICK_WANDER_SPEED * 2.2f * dt
+                        c.vy += sin(c.wanderAngle) * CHICK_WANDER_SPEED * 2.2f * dt
+                    }
+
+                    // Gentle pull back toward center if pushed too far out into corner nests
+                    val distCenter = hypot(c.x - 0.5f, c.y - 0.5f)
+                    if (distCenter > 0.30f) {
+                        val pull = ((distCenter - 0.30f) * 2.6f).coerceAtMost(1.0f)
+                        c.vx += ((0.5f - c.x) / distCenter) * pull * dt
+                        c.vy += ((0.5f - c.y) / distCenter) * pull * dt
+                    }
+
+                    // Balanced damping & speed cap so chasing feels playful and achievable
+                    val cDamp = (1f - 3.8f * dt).coerceIn(0.6f, 0.98f)
+                    c.vx *= cDamp
+                    c.vy *= cDamp
+                    val maxSpd = if (c.scaredTimer > 0f) CHICK_MAX_FLEE_SPEED else CHICK_WANDER_SPEED
+                    val curSpd = hypot(c.vx, c.vy)
+                    if (curSpd > maxSpd) {
+                        val scale = maxSpd / curSpd
+                        c.vx *= scale
+                        c.vy *= scale
+                    }
+
+                    c.x += c.vx * dt
+                    c.y += c.vy * dt
+                    // Soft bounce off farmyard boundaries so chickens never get trapped
+                    if (c.x < CHICK_BOUNDS_MIN) {
+                        c.x = CHICK_BOUNDS_MIN
+                        c.vx = kotlin.math.abs(c.vx) * 0.7f
+                    } else if (c.x > CHICK_BOUNDS_MAX) {
+                        c.x = CHICK_BOUNDS_MAX
+                        c.vx = -kotlin.math.abs(c.vx) * 0.7f
+                    }
+                    if (c.y < CHICK_BOUNDS_MIN) {
+                        c.y = CHICK_BOUNDS_MIN
+                        c.vy = kotlin.math.abs(c.vy) * 0.7f
+                    } else if (c.y > CHICK_BOUNDS_MAX) {
+                        c.y = CHICK_BOUNDS_MAX
+                        c.vy = -kotlin.math.abs(c.vy) * 0.7f
                     }
                 }
 
@@ -616,12 +710,10 @@ fun ChickenStealScreen(
                     soundEnabled = soundEnabled,
                     tabletopMode = tabletopMode,
                     showTabletopToggle = false,
-                    musicPlaying = musicPlaying,
                     onHome = safeHome,
                     onRestart = safeRestart,
                     onToggleSound = onToggleSound,
-                    onToggleTabletop = onToggleTabletop,
-                    onOpenMusic = onOpenMusic
+                    onToggleTabletop = onToggleTabletop
                 )
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -733,12 +825,23 @@ fun ChickenStealScreen(
                         }
                     }
 
-                    // Free bouncing fluffy chickens inside the woven center nest
+                    // Free bouncing fluffy chickens inside the pasture (hop faster when fleeing!)
                     val chickR = (sMin * 0.025f).coerceAtLeast(7.5f)
                     for (c in freeChicks) {
-                        val bob = sin(animTime * 5f + c.phase) * 2.8.dp.toPx()
+                        val isScared = c.scaredTimer > 0f
+                        val bobFreq = if (isScared) 14f else 5f
+                        val bobAmp = if (isScared) 4.4.dp.toPx() else 2.8.dp.toPx()
+                        val bob = sin(animTime * bobFreq + c.phase) * bobAmp
+                        val center = Offset(c.x * w, c.y * h)
+                        if (isScared) {
+                            drawCircle(
+                                color = Color(0x55FFF59D),
+                                radius = chickR * 1.45f,
+                                center = center
+                            )
+                        }
                         drawChicken(
-                            center = Offset(c.x * w, c.y * h),
+                            center = center,
                             radius = chickR,
                             bobOffset = bob,
                             goldenTint = false

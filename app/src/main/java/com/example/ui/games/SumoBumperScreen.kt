@@ -113,13 +113,11 @@ fun SumoBumperScreen(
     sumoStyles: Map<PlayerId, SumoStyle> = defaultSumoStyles(),
     tabletopMode: Boolean,
     soundEnabled: Boolean,
-    musicPlaying: Boolean,
     soundEngine: SoundEngine,
     onHome: () -> Unit,
     onRestart: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleTabletop: () -> Unit,
-    onOpenMusic: () -> Unit,
     onRoundFinished: (RoundResult) -> Unit
 ) {
     val defaultStyles = remember { defaultSumoStyles() }
@@ -556,12 +554,10 @@ fun SumoBumperScreen(
                             soundEnabled = soundEnabled,
                             tabletopMode = tabletopMode,
                             showTabletopToggle = false,
-                            musicPlaying = musicPlaying,
                             onHome = safeHome,
                             onRestart = safeRestart,
                             onToggleSound = onToggleSound,
-                            onToggleTabletop = onToggleTabletop,
-                            onOpenMusic = onOpenMusic
+                            onToggleTabletop = onToggleTabletop
                         )
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
@@ -593,12 +589,10 @@ fun SumoBumperScreen(
                             soundEnabled = soundEnabled,
                             tabletopMode = tabletopMode,
                             showTabletopToggle = true,
-                            musicPlaying = musicPlaying,
                             onHome = safeHome,
                             onRestart = safeRestart,
                             onToggleSound = onToggleSound,
-                            onToggleTabletop = onToggleTabletop,
-                            onOpenMusic = onOpenMusic
+                            onToggleTabletop = onToggleTabletop
                         )
                     }
                 }
@@ -657,12 +651,10 @@ fun SumoBumperScreen(
                         soundEnabled = soundEnabled,
                         tabletopMode = tabletopMode,
                         showTabletopToggle = true,
-                        musicPlaying = musicPlaying,
                         onHome = safeHome,
                         onRestart = safeRestart,
                         onToggleSound = onToggleSound,
-                        onToggleTabletop = onToggleTabletop,
-                        onOpenMusic = onOpenMusic
+                        onToggleTabletop = onToggleTabletop
                     )
                 }
 

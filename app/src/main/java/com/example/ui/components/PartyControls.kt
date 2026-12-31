@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -463,8 +462,6 @@ fun InGameUtilityBar(
     onToggleSound: () -> Unit,
     onToggleTabletop: () -> Unit,
     modifier: Modifier = Modifier,
-    musicPlaying: Boolean = false,
-    onOpenMusic: (() -> Unit)? = null,
     centerContent: (@Composable () -> Unit)? = null
 ) {
     val s = LocalStrings.current
@@ -549,19 +546,6 @@ fun InGameUtilityBar(
                         imageVector = Icons.Rounded.ScreenRotation,
                         contentDescription = s.cdTabletop,
                         tint = if (tabletopMode) ArcadeGold else cs.onSurfaceVariant,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
-            }
-            if (onOpenMusic != null) {
-                IconButton(
-                    onClick = onOpenMusic,
-                    modifier = Modifier.testTag("game_music_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = s.cdMusic,
-                        tint = if (musicPlaying) ArcadeGold else cs.onSurfaceVariant,
                         modifier = Modifier.size(21.dp)
                     )
                 }

@@ -1,7 +1,6 @@
 package com.example.model
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.example.audio.MusicTrackId
 
 enum class AppLanguage(val code: String) {
     AR("ar"),
@@ -41,10 +40,6 @@ data class UiStrings(
     val drawTitle: String,
     val snakeHint: String,
     val paintHint: String,
-    val musicTitle: String,
-    val musicPlaying: String,
-    val musicPaused: String,
-    val musicLoopNote: String,
     val settingsTitle: String,
     val languageLabel: String,
     val arabicOption: String,
@@ -61,7 +56,6 @@ data class UiStrings(
     val cdRestart: String,
     val cdSound: String,
     val cdTabletop: String,
-    val cdMusic: String,
     val cdSettings: String,
     val aiDifficultyLabel: String,
     val difficultyEasy: String,
@@ -135,9 +129,6 @@ data class UiStrings(
     val guestSignInPrompt: String,
     val guestBadgeShort: String
 ) {
-    fun trackTitle(track: MusicTrackId): String =
-        if (lang == AppLanguage.AR) track.titleAr else track.titleEn
-
     fun difficultyLabel(diff: AiDifficulty): String = when (diff) {
         AiDifficulty.EASY -> difficultyEasy
         AiDifficulty.MEDIUM -> difficultyMedium
@@ -198,10 +189,6 @@ val ArabicStrings = UiStrings(
     drawTitle = "تعادل!",
     snakeHint = "اسحب بإصبعك داخل منطقتك للتحكم ⇄ ⇅",
     paintHint = "اسحب بإصبعك داخل منطقتك لتلوين الأرضية وسرقة المساحات",
-    musicTitle = "الموسيقى المولّدة",
-    musicPlaying = "قيد التشغيل",
-    musicPaused = "متوقفة مؤقتاً",
-    musicLoopNote = "تتبدّل المقاطع الثلاثة تلقائياً في حلقة مستمرة (1 ← 2 ← 3 ← 1) بدون إنترنت.",
     settingsTitle = "الإعدادات",
     languageLabel = "اللغة",
     arabicOption = "العربية",
@@ -218,7 +205,6 @@ val ArabicStrings = UiStrings(
     cdRestart = "إعادة تشغيل الجولة",
     cdSound = "تشغيل أو كتم المؤثرات",
     cdTabletop = "تدوير اللاعبين بالجهة المقابلة",
-    cdMusic = "مشغل الموسيقى",
     cdSettings = "فتح الإعدادات",
     aiDifficultyLabel = "مستوى الذكاء الاصطناعي",
     difficultyEasy = "سهل",
@@ -385,10 +371,6 @@ val EnglishStrings = UiStrings(
     drawTitle = "Draw!",
     snakeHint = "Swipe inside your zone to steer ⇄ ⇅",
     paintHint = "Drag inside your zone to paint & steal tiles",
-    musicTitle = "Synth Music",
-    musicPlaying = "Playing",
-    musicPaused = "Paused",
-    musicLoopNote = "3 original offline tracks play sequentially in a loop (1 → 2 → 3 → 1).",
     settingsTitle = "Settings",
     languageLabel = "Language",
     arabicOption = "العربية",
@@ -405,7 +387,6 @@ val EnglishStrings = UiStrings(
     cdRestart = "Restart Round",
     cdSound = "Toggle Sound Effects",
     cdTabletop = "Toggle Tabletop Rotation",
-    cdMusic = "Open Music Player",
     cdSettings = "Open Settings",
     aiDifficultyLabel = "AI Difficulty",
     difficultyEasy = "Easy",

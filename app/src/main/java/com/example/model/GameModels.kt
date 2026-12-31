@@ -3,7 +3,6 @@ package com.example.model
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import com.example.R
-import com.example.audio.MusicTrackId
 import com.example.ui.theme.ChickenAccent
 import com.example.ui.theme.DodgeAccent
 import com.example.ui.theme.GemAccent
@@ -328,10 +327,6 @@ data class PartyUiState(
     val soundEnabled: Boolean = true,
     val language: AppLanguage = AppLanguage.AR,
     val isDarkTheme: Boolean = true,
-    val musicPlaying: Boolean = true,
-    val musicVolume: Float = 0.30f,
-    val currentTrack: MusicTrackId = MusicTrackId.TRACK_1,
-    val showMusicDialog: Boolean = false,
     val showSettingsDialog: Boolean = false,
     val showAccessoriesDialog: Boolean = false,
     val showCloudHistoryDialog: Boolean = false,

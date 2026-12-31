@@ -126,13 +126,11 @@ fun TableHockeyScreen(
     hockeyStyles: Map<PlayerId, HockeyStyle> = defaultHockeyStyles(),
     tabletopMode: Boolean,
     soundEnabled: Boolean,
-    musicPlaying: Boolean,
     soundEngine: SoundEngine,
     onHome: () -> Unit,
     onRestart: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleTabletop: () -> Unit,
-    onOpenMusic: () -> Unit,
     onRoundFinished: (RoundResult) -> Unit
 ) {
     val s = LocalStrings.current
@@ -142,13 +140,28 @@ fun TableHockeyScreen(
     fun styleFor(id: PlayerId): HockeyStyle =
         hockeyStyles[id] ?: fallbackStyles[id] ?: fallbackStyles.values.first()
 
-    // Classic 1v1 duel for 1P/2P; 3-sided or 4-sided rink for 3P/4P
-    val roster = remember(playerCount) {
+    // In 1P mode, allow playing vs 1, 2, or 3 AI opponents across 2, 3, or 4-sided rinks!
+    var aiOpponentCount by remember(playerCount) { mutableIntStateOf(1) }
+
+    val roster = remember(playerCount, aiOpponentCount) {
         when (playerCount) {
-            1 -> listOf(
-                ParticipantConfig(PlayerId.RED, isBot = false),
-                ParticipantConfig(PlayerId.BLUE, isBot = true)
-            )
+            1 -> when (aiOpponentCount) {
+                2 -> listOf(
+                    ParticipantConfig(PlayerId.RED, isBot = false),
+                    ParticipantConfig(PlayerId.GREEN, isBot = true),
+                    ParticipantConfig(PlayerId.BLUE, isBot = true)
+                )
+                3 -> listOf(
+                    ParticipantConfig(PlayerId.RED, isBot = false),
+                    ParticipantConfig(PlayerId.BLUE, isBot = true),
+                    ParticipantConfig(PlayerId.GREEN, isBot = true),
+                    ParticipantConfig(PlayerId.YELLOW, isBot = true)
+                )
+                else -> listOf(
+                    ParticipantConfig(PlayerId.RED, isBot = false),
+                    ParticipantConfig(PlayerId.BLUE, isBot = true)
+                )
+            }
             2 -> listOf(
                 ParticipantConfig(PlayerId.RED, isBot = false),
                 ParticipantConfig(PlayerId.BLUE, isBot = false)
@@ -174,7 +187,7 @@ fun TableHockeyScreen(
         RinkSide.RIGHT -> Offset(0.84f, 0.5f)
     }
 
-    val paddles = remember(playerCount) {
+    val paddles = remember(playerCount, aiOpponentCount) {
         roster.mapIndexed { idx, p ->
             val side = when (roster.size) {
                 2 -> if (idx == 0) RinkSide.BOTTOM else RinkSide.TOP
@@ -309,7 +322,14 @@ fun TableHockeyScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(playerCount, aiOpponentCount) {
+        timeLeft = HOCKEY_DURATION_SEC
+        finished = false
+        goalPause = 0f
+        goalBannerColor = null
+        sparks.clear()
+        powerUps.clear()
+        paddles.forEach { p -> p.score = 0; p.powerShotTimer = 0f; p.goalShieldTimer = 0f }
         resetPuck(null)
         frameTick++
 
@@ -392,30 +412,57 @@ fun TableHockeyScreen(
                 }
 
                 for (p in paddles) {
-                    if (p.isBot && p.side == RinkSide.TOP) {
+                    if (p.isBot) {
                         val trackSpeed = when (aiDifficulty) {
                             AiDifficulty.EASY -> 0.62f
                             AiDifficulty.MEDIUM -> 1.15f
-                            AiDifficulty.HARD -> 1.85f
+                            AiDifficulty.HARD -> 1.80f
                         }
                         val predict = when (aiDifficulty) {
                             AiDifficulty.EASY -> 0.0f
                             AiDifficulty.MEDIUM -> 0.10f
                             AiDifficulty.HARD -> 0.22f
                         }
-                        val predX = (puckX + puckVx * predict + botAimOffset).coerceIn(PADDLE_RADIUS, 1f - PADDLE_RADIUS)
-                        val desiredY = if (puckY < 0.50f) {
-                            // Attack aggressively on Hard when puck is in AI half
-                            if (aiDifficulty == AiDifficulty.HARD && puckY > 0.18f) {
-                                (puckY - 0.02f).coerceIn(PADDLE_RADIUS, 0.44f)
-                            } else {
-                                (puckY - 0.04f).coerceIn(0.10f, 0.42f)
+                        val sideJitter = botAimOffset * (if (p.id.index % 2 == 0) 1f else -1f)
+                        val (desX, desY) = when (p.side) {
+                            RinkSide.TOP -> {
+                                val tx = (puckX + puckVx * predict + sideJitter).coerceIn(PADDLE_RADIUS, 1f - PADDLE_RADIUS)
+                                val ty = if (puckY < 0.50f) {
+                                    if (aiDifficulty == AiDifficulty.HARD && puckY > 0.18f) (puckY - 0.02f) else (puckY - 0.04f)
+                                } else {
+                                    if (aiDifficulty == AiDifficulty.HARD) 0.14f else 0.18f
+                                }
+                                tx to ty
                             }
-                        } else {
-                            // Defend home goal line
-                            if (aiDifficulty == AiDifficulty.HARD) 0.14f else 0.18f
+                            RinkSide.BOTTOM -> {
+                                val tx = (puckX + puckVx * predict + sideJitter).coerceIn(PADDLE_RADIUS, 1f - PADDLE_RADIUS)
+                                val ty = if (puckY > 0.50f) {
+                                    if (aiDifficulty == AiDifficulty.HARD && puckY < 0.82f) (puckY + 0.02f) else (puckY + 0.04f)
+                                } else {
+                                    if (aiDifficulty == AiDifficulty.HARD) 0.86f else 0.82f
+                                }
+                                tx to ty
+                            }
+                            RinkSide.LEFT -> {
+                                val ty = (puckY + puckVy * predict + sideJitter).coerceIn(PADDLE_RADIUS, 1f - PADDLE_RADIUS)
+                                val tx = if (puckX < 0.45f) {
+                                    if (aiDifficulty == AiDifficulty.HARD && puckX > 0.16f) (puckX - 0.02f) else (puckX - 0.04f)
+                                } else {
+                                    if (aiDifficulty == AiDifficulty.HARD) 0.13f else 0.17f
+                                }
+                                tx to ty
+                            }
+                            RinkSide.RIGHT -> {
+                                val ty = (puckY + puckVy * predict + sideJitter).coerceIn(PADDLE_RADIUS, 1f - PADDLE_RADIUS)
+                                val tx = if (puckX > 0.55f) {
+                                    if (aiDifficulty == AiDifficulty.HARD && puckX < 0.84f) (puckX + 0.02f) else (puckX + 0.04f)
+                                } else {
+                                    if (aiDifficulty == AiDifficulty.HARD) 0.87f else 0.83f
+                                }
+                                tx to ty
+                            }
                         }
-                        val clamped = clampPaddleToZone(p, predX, desiredY)
+                        val clamped = clampPaddleToZone(p, desX, desY)
                         val dx = clamped.x - p.x
                         val dy = clamped.y - p.y
                         val dist = hypot(dx, dy)
@@ -707,12 +754,10 @@ fun TableHockeyScreen(
                     soundEnabled = soundEnabled,
                     tabletopMode = tabletopMode,
                     showTabletopToggle = false,
-                    musicPlaying = musicPlaying,
                     onHome = safeHome,
                     onRestart = safeRestart,
                     onToggleSound = onToggleSound,
-                    onToggleTabletop = onToggleTabletop,
-                    onOpenMusic = onOpenMusic
+                    onToggleTabletop = onToggleTabletop
                 )
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -725,6 +770,47 @@ fun TableHockeyScreen(
                         color = if (timeLeft <= 10f) ArcadeDanger else cs.onSurface,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
+                }
+            }
+
+            // Quick AI opponent count selector when playing 1P vs AI (1v1, 1v2, or 1v3!)
+            if (playerCount == 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(1 to "1 vs 1 AI", 2 to "1 vs 2 AI", 3 to "1 vs 3 AI").forEach { (bots, label) ->
+                        val selected = aiOpponentCount == bots
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) HockeyAccent else cs.surface,
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
+                            ),
+                            onClick = {
+                                if (aiOpponentCount != bots) {
+                                    soundEngine.playTap()
+                                    aiOpponentCount = bots
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) ArcadeBgDeep else cs.onSurface,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -782,7 +868,7 @@ fun TableHockeyScreen(
                     .background(Color(0xFF9AC5E8))
                     .border(3.dp, Color(0xFF4F8CC9), RoundedCornerShape(26.dp))
                     .onSizeChanged { rinkSize = it }
-                    .pointerInput(playerCount, countdown, finished) {
+                    .pointerInput(playerCount, aiOpponentCount, countdown, finished) {
                         if (countdown >= 0 || finished) return@pointerInput
                         val activeTouches = mutableMapOf<PointerId, HockeyPaddle>()
                         awaitPointerEventScope {

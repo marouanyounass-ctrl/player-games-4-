@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -75,13 +76,38 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun WelcomeScreen(onEnter: () -> Unit) {
+fun WelcomeScreen(
+    onEnter: () -> Unit,
+    autoAdvance: Boolean = true,
+    autoAdvanceMs: Long = 2200L
+) {
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
     var revealed by remember { mutableStateOf(false) }
+    var splashStarted by remember { mutableStateOf(false) }
+    var exited by remember { mutableStateOf(false) }
+
+    val triggerExit: () -> Unit = {
+        if (!exited) {
+            exited = true
+            onEnter()
+        }
+    }
+
+    val progress by animateFloatAsState(
+        targetValue = if (splashStarted) 1f else 0f,
+        animationSpec = tween(durationMillis = autoAdvanceMs.toInt(), easing = FastOutSlowInEasing),
+        label = "splash_progress"
+    )
+
     LaunchedEffect(Unit) {
-        delay(80)
+        delay(60)
         revealed = true
+        splashStarted = true
+        if (autoAdvance) {
+            delay(autoAdvanceMs)
+            triggerExit()
+        }
     }
 
     val infinite = rememberInfiniteTransition(label = "welcome_anim")
@@ -287,31 +313,64 @@ fun WelcomeScreen(onEnter: () -> Unit) {
                 visible = revealed,
                 enter = fadeIn(tween(650, delayMillis = 250)) + slideInVertically { it / 2 }
             ) {
-                Button(
-                    onClick = onEnter,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ArcadeGold,
-                        contentColor = ArcadeBgDeep
-                    ),
-                    shape = RoundedCornerShape(20.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 360.dp)
-                        .height(60.dp)
-                        .shadow(16.dp, RoundedCornerShape(20.dp), spotColor = ArcadeGold)
-                        .testTag("welcome_start_button")
+                        .widthIn(max = 360.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = s.welcomeCta,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(30.dp)
-                    )
+                    if (autoAdvance) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.62f)
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(cs.outline.copy(alpha = 0.35f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                PlayerId.RED.color,
+                                                ArcadeGold,
+                                                PlayerId.BLUE.color
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = triggerExit,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ArcadeGold,
+                            contentColor = ArcadeBgDeep
+                        ),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(60.dp)
+                            .shadow(16.dp, RoundedCornerShape(20.dp), spotColor = ArcadeGold)
+                            .testTag("welcome_start_button")
+                    ) {
+                        Text(
+                            text = s.welcomeCta,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
                 }
             }
         }

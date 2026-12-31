@@ -135,13 +135,11 @@ fun TerritoryPaintScreen(
     paintStyles: Map<PlayerId, PaintStyle> = defaultPaintStyles(),
     tabletopMode: Boolean,
     soundEnabled: Boolean,
-    musicPlaying: Boolean,
     soundEngine: SoundEngine,
     onHome: () -> Unit,
     onRestart: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleTabletop: () -> Unit,
-    onOpenMusic: () -> Unit,
     onRoundFinished: (RoundResult) -> Unit
 ) {
     val defaultStyles = remember { defaultPaintStyles() }
@@ -562,12 +560,10 @@ fun TerritoryPaintScreen(
                     soundEnabled = soundEnabled,
                     tabletopMode = tabletopMode,
                     showTabletopToggle = false,
-                    musicPlaying = musicPlaying,
                     onHome = safeHome,
                     onRestart = safeRestart,
                     onToggleSound = onToggleSound,
-                    onToggleTabletop = onToggleTabletop,
-                    onOpenMusic = onOpenMusic
+                    onToggleTabletop = onToggleTabletop
                 )
 
                 val cs = MaterialTheme.colorScheme

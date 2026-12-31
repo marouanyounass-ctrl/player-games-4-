@@ -5,6 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -15,6 +22,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,7 +45,6 @@ import com.example.model.stringsFor
 import com.example.ui.PartyViewModel
 import com.example.ui.components.AccessoriesDialog
 import com.example.ui.components.CloudHistoryDialog
-import com.example.ui.components.MusicPlayerDialog
 import com.example.ui.components.RoundResultOverlay
 import com.example.ui.components.SettingsDialog
 import com.example.ui.games.ChickenStealScreen
@@ -60,17 +67,52 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val firebaseAvailable = remember { isFirebaseConfigured(applicationContext) }
-            if (!firebaseAvailable) {
-                key("guest_offline") {
-                    AuthenticatedAppShell(
-                        user = null,
-                        firebaseAvailable = false,
-                        onRequestSignIn = {}
-                    )
+            var showSplash by rememberSaveable { mutableStateOf(true) }
+
+            AnimatedContent(
+                targetState = showSplash,
+                transitionSpec = {
+                    (fadeIn(tween(480)) + scaleIn(tween(480), initialScale = 0.96f)) togetherWith
+                        (fadeOut(tween(380)) + scaleOut(tween(380), targetScale = 1.05f))
+                },
+                label = "splash_transition"
+            ) { isSplash ->
+                if (isSplash) {
+                    SplashShell(onEnter = { showSplash = false })
+                } else if (!firebaseAvailable) {
+                    key("guest_offline") {
+                        AuthenticatedAppShell(
+                            user = null,
+                            firebaseAvailable = false,
+                            onRequestSignIn = {}
+                        )
+                    }
+                } else {
+                    FirebaseAwareRoot()
                 }
-            } else {
-                FirebaseAwareRoot()
             }
+        }
+    }
+}
+
+@Composable
+private fun SplashShell(onEnter: () -> Unit) {
+    val context = LocalContext.current
+    val store = remember(context) { HighScoreStore(context.applicationContext) }
+    val language = remember { AppLanguage.fromCode(store.loadLanguageCode()) }
+    val isDarkTheme = remember { store.loadDarkTheme() }
+    val layoutDir = if (language == AppLanguage.EN) LayoutDirection.Ltr else LayoutDirection.Rtl
+
+    PartyBattleTheme(darkTheme = isDarkTheme) {
+        CompositionLocalProvider(
+            LocalStrings provides stringsFor(language),
+            LocalLayoutDirection provides layoutDir
+        ) {
+            WelcomeScreen(
+                onEnter = onEnter,
+                autoAdvance = true,
+                autoAdvanceMs = 2100L
+            )
         }
     }
 }
@@ -211,21 +253,31 @@ private fun AuthenticatedAppShell(
             LocalLayoutDirection provides layoutDir
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                when (val screen = uiState.screen) {
-                    is AppScreen.Welcome -> {
-                        WelcomeScreen(onEnter = viewModel::enterMenuFromWelcome)
-                    }
+                AnimatedContent(
+                    targetState = uiState.screen,
+                    transitionSpec = {
+                        (fadeIn(tween(360)) + scaleIn(tween(360), initialScale = 0.96f)) togetherWith
+                            (fadeOut(tween(260)))
+                    },
+                    label = "screen_transition"
+                ) { screen ->
+                    when (screen) {
+                        is AppScreen.Welcome -> {
+                            WelcomeScreen(
+                                onEnter = viewModel::enterMenuFromWelcome,
+                                autoAdvance = false
+                            )
+                        }
 
-                    is AppScreen.Menu -> {
-                        MainMenuScreen(
-                            uiState = uiState,
-                            onSelectPlayerCount = viewModel::setPlayerCount,
-                            onSelectAiDifficulty = viewModel::setAiDifficulty,
-                            onSelectTournamentFormat = viewModel::setTournamentFormat,
-                            onStartGame = viewModel::startGame,
-                            onToggleTabletop = viewModel::toggleTabletopMode,
-                            onOpenMusic = viewModel::openMusicDialog,
-                            onOpenAccessories = viewModel::openAccessoriesDialog,
+                        is AppScreen.Menu -> {
+                            MainMenuScreen(
+                                uiState = uiState,
+                                onSelectPlayerCount = viewModel::setPlayerCount,
+                                onSelectAiDifficulty = viewModel::setAiDifficulty,
+                                onSelectTournamentFormat = viewModel::setTournamentFormat,
+                                onStartGame = viewModel::startGame,
+                                onToggleTabletop = viewModel::toggleTabletopMode,
+                                onOpenAccessories = viewModel::openAccessoriesDialog,
                             onOpenCloudHistory = {
                                 if (isGuest) {
                                     if (firebaseAvailable) onRequestSignIn()
@@ -254,13 +306,11 @@ private fun AuthenticatedAppShell(
                                         snakeStyles = uiState.snakeStyles,
                                         tabletopMode = uiState.tabletopMode,
                                         soundEnabled = uiState.soundEnabled,
-                                        musicPlaying = uiState.musicPlaying,
                                         soundEngine = viewModel.soundEngine,
                                         onHome = viewModel::goHome,
                                         onRestart = viewModel::restartCurrentGame,
                                         onToggleSound = viewModel::toggleSound,
                                         onToggleTabletop = viewModel::toggleTabletopMode,
-                                        onOpenMusic = viewModel::openMusicDialog,
                                         onRoundFinished = viewModel::recordRoundResult
                                     )
 
@@ -270,13 +320,11 @@ private fun AuthenticatedAppShell(
                                         sumoStyles = uiState.sumoStyles,
                                         tabletopMode = uiState.tabletopMode,
                                         soundEnabled = uiState.soundEnabled,
-                                        musicPlaying = uiState.musicPlaying,
                                         soundEngine = viewModel.soundEngine,
                                         onHome = viewModel::goHome,
                                         onRestart = viewModel::restartCurrentGame,
                                         onToggleSound = viewModel::toggleSound,
                                         onToggleTabletop = viewModel::toggleTabletopMode,
-                                        onOpenMusic = viewModel::openMusicDialog,
                                         onRoundFinished = viewModel::recordRoundResult
                                     )
 
@@ -286,13 +334,11 @@ private fun AuthenticatedAppShell(
                                         paintStyles = uiState.paintStyles,
                                         tabletopMode = uiState.tabletopMode,
                                         soundEnabled = uiState.soundEnabled,
-                                        musicPlaying = uiState.musicPlaying,
                                         soundEngine = viewModel.soundEngine,
                                         onHome = viewModel::goHome,
                                         onRestart = viewModel::restartCurrentGame,
                                         onToggleSound = viewModel::toggleSound,
                                         onToggleTabletop = viewModel::toggleTabletopMode,
-                                        onOpenMusic = viewModel::openMusicDialog,
                                         onRoundFinished = viewModel::recordRoundResult
                                     )
 
@@ -302,13 +348,11 @@ private fun AuthenticatedAppShell(
                                         raceStyles = uiState.raceStyles,
                                         tabletopMode = uiState.tabletopMode,
                                         soundEnabled = uiState.soundEnabled,
-                                        musicPlaying = uiState.musicPlaying,
                                         soundEngine = viewModel.soundEngine,
                                         onHome = viewModel::goHome,
                                         onRestart = viewModel::restartCurrentGame,
                                         onToggleSound = viewModel::toggleSound,
                                         onToggleTabletop = viewModel::toggleTabletopMode,
-                                        onOpenMusic = viewModel::openMusicDialog,
                                         onRoundFinished = viewModel::recordRoundResult
                                     )
 
@@ -318,13 +362,11 @@ private fun AuthenticatedAppShell(
                                         hockeyStyles = uiState.hockeyStyles,
                                         tabletopMode = uiState.tabletopMode,
                                         soundEnabled = uiState.soundEnabled,
-                                        musicPlaying = uiState.musicPlaying,
                                         soundEngine = viewModel.soundEngine,
                                         onHome = viewModel::goHome,
                                         onRestart = viewModel::restartCurrentGame,
                                         onToggleSound = viewModel::toggleSound,
                                         onToggleTabletop = viewModel::toggleTabletopMode,
-                                        onOpenMusic = viewModel::openMusicDialog,
                                         onRoundFinished = viewModel::recordRoundResult
                                     )
 
@@ -333,13 +375,11 @@ private fun AuthenticatedAppShell(
                                         aiDifficulty = uiState.aiDifficulty,
                                         tabletopMode = uiState.tabletopMode,
                                         soundEnabled = uiState.soundEnabled,
-                                        musicPlaying = uiState.musicPlaying,
                                         soundEngine = viewModel.soundEngine,
                                         onHome = viewModel::goHome,
                                         onRestart = viewModel::restartCurrentGame,
                                         onToggleSound = viewModel::toggleSound,
                                         onToggleTabletop = viewModel::toggleTabletopMode,
-                                        onOpenMusic = viewModel::openMusicDialog,
                                         onRoundFinished = viewModel::recordRoundResult
                                     )
                                 }
@@ -358,19 +398,7 @@ private fun AuthenticatedAppShell(
                             )
                         }
                     }
-                }
-
-                if (uiState.showMusicDialog) {
-                    MusicPlayerDialog(
-                        isPlaying = uiState.musicPlaying,
-                        volume = uiState.musicVolume,
-                        currentTrack = uiState.currentTrack,
-                        onTogglePlayPause = viewModel::toggleMusicPlayback,
-                        onSkipNext = viewModel::skipToNextTrack,
-                        onVolumeChange = viewModel::setMusicVolume,
-                        onSelectTrack = viewModel::selectMusicTrack,
-                        onDismiss = viewModel::closeMusicDialog
-                    )
+                    }
                 }
 
                 if (uiState.showAccessoriesDialog) {

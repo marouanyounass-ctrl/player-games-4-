@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -8,10 +11,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,10 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,8 +45,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -52,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -62,9 +72,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import coil.compose.AsyncImage
 import com.example.R
-import androidx.compose.material.icons.rounded.SmartToy
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 import com.example.model.AiDifficulty
 import com.example.model.GameType
 import com.example.model.LocalStrings
@@ -84,7 +97,6 @@ fun MainMenuScreen(
     onSelectTournamentFormat: (TournamentFormat) -> Unit,
     onStartGame: (GameType) -> Unit,
     onToggleTabletop: () -> Unit,
-    onOpenMusic: () -> Unit,
     onOpenAccessories: () -> Unit,
     onOpenCloudHistory: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -114,7 +126,7 @@ fun MainMenuScreen(
                     .widthIn(max = 580.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Header Row with Music & Settings buttons
+                // Header Row with Accessories & Settings buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -175,24 +187,6 @@ fun MainMenuScreen(
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            shape = CircleShape,
-                            color = cs.surface,
-                            border = BorderStroke(1.2.dp, if (uiState.musicPlaying) ArcadeGold else cs.outline),
-                            shadowElevation = 2.dp
-                        ) {
-                            IconButton(
-                                onClick = onOpenMusic,
-                                modifier = Modifier.testTag("menu_music_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MusicNote,
-                                    contentDescription = s.cdMusic,
-                                    tint = if (uiState.musicPlaying) ArcadeGold else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
                         Surface(
                             shape = CircleShape,
                             color = cs.surface,
@@ -288,62 +282,11 @@ fun MainMenuScreen(
                     }
                 }
 
-                // Hero Banner Artwork
-                val previewPainter = if (LocalInspectionMode.current) {
-                    painterResource(R.drawable.img_party_hero_1798656251028)
-                } else null
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 7.8f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .border(1.5.dp, cs.outline, RoundedCornerShape(24.dp))
-                        .shadow(14.dp, RoundedCornerShape(24.dp))
-                ) {
-                    AsyncImage(
-                        model = R.drawable.img_party_hero_1798656251028,
-                        contentDescription = s.appName,
-                        placeholder = previewPainter,
-                        error = previewPainter,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color(0xCC090C1C))
-                                )
-                            )
-                    )
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PlayerId.entries.forEach { p ->
-                            val isActive = if (uiState.playerCount == 1) p == PlayerId.RED else p.index < uiState.playerCount
-                            Box(
-                                modifier = Modifier
-                                    .size(if (isActive) 14.dp else 10.dp)
-                                    .clip(CircleShape)
-                                    .background(p.color.copy(alpha = if (isActive) 1f else 0.35f))
-                                    .border(1.5.dp, if (isActive) Color.White else Color.Transparent, CircleShape)
-                            )
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = if (uiState.playerCount == 1) s.soloVsBots else s.multiplayerLocal,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                // Swipeable Featured Games Carousel
+                FeaturedGamesCarousel(
+                    uiState = uiState,
+                    onStartGame = onStartGame
+                )
 
                 // Player Count Selector Card (1P, 2P, 3P, 4P)
                 Surface(
@@ -673,6 +616,246 @@ fun MainMenuScreen(
                 }
 
                 Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeaturedGamesCarousel(
+    uiState: PartyUiState,
+    onStartGame: (GameType) -> Unit
+) {
+    val games = GameType.entries
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { games.size })
+    val scope = rememberCoroutineScope()
+    val s = LocalStrings.current
+    val cs = MaterialTheme.colorScheme
+    val previewPainter = if (LocalInspectionMode.current) {
+        painterResource(R.drawable.img_party_hero_1798656251028)
+    } else null
+
+    // Gentle auto-scroll that pauses while the user is dragging/swiping
+    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress) {
+            delay(4200L)
+            val nextPage = (pagerState.settledPage + 1) % games.size
+            pagerState.animateScrollToPage(
+                page = nextPage,
+                animationSpec = tween(durationMillis = 520)
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("menu_hero_carousel"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            pageSpacing = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(176.dp)
+        ) { page ->
+            val game = games[page]
+            val bestScore = uiState.highScores[game] ?: 0
+            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+            val scale = lerp(start = 0.94f, stop = 1f, fraction = 1f - pageOffset.coerceIn(0f, 1f))
+            val alpha = lerp(start = 0.72f, stop = 1f, fraction = 1f - pageOffset.coerceIn(0f, 1f))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        this.alpha = alpha
+                    }
+                    .shadow(12.dp, RoundedCornerShape(24.dp), spotColor = game.accent)
+                    .clip(RoundedCornerShape(24.dp))
+                    .border(
+                        width = 1.6.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(game.accent.copy(alpha = 0.92f), Color.White.copy(alpha = 0.35f))
+                        ),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    .clickable { onStartGame(game) }
+                    .testTag("carousel_slide_${game.storageKey}")
+            ) {
+                // Subtle hero artwork background
+                AsyncImage(
+                    model = R.drawable.img_party_hero_1798656251028,
+                    contentDescription = s.gameTitles[game].orEmpty(),
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(0.32f)
+                )
+
+                // Rich game-accented gradient scrim
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xEE0C1026),
+                                    Color(0xDD111738),
+                                    game.accent.copy(alpha = 0.42f)
+                                )
+                            )
+                        )
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Text info & CTA
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // Player mode badge + optional best score
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PlayerId.entries.forEach { p ->
+                                    val isActive = if (uiState.playerCount == 1) p == PlayerId.RED else p.index < uiState.playerCount
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (isActive) 9.dp else 7.dp)
+                                            .clip(CircleShape)
+                                            .background(p.color.copy(alpha = if (isActive) 1f else 0.35f))
+                                    )
+                                }
+                                Text(
+                                    text = if (uiState.playerCount == 1) s.soloVsBots else s.multiplayerLocal,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (uiState.playerCount == 1 && bestScore > 0) {
+                                    Text(
+                                        text = "★ $bestScore",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ArcadeGold,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = s.gameTitles[game].orEmpty(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            Text(
+                                text = s.gameDescs[game].orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.82f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = game.accent
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = s.actionPlay,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ArcadeBgDeep,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = ArcadeBgDeep,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Vivid mini-game visual preview card
+                    Box(
+                        modifier = Modifier
+                            .size(width = 122.dp, height = 104.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xCC070A18))
+                            .border(1.4.dp, game.accent.copy(alpha = 0.72f), RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GameMiniArt(gameType = game)
+                    }
+                }
+            }
+        }
+
+        // Interactive dot indicators that update smoothly when swiping
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            games.forEachIndexed { index, game ->
+                val isSelected = pagerState.currentPage == index
+                val dotWidth by animateDpAsState(
+                    targetValue = if (isSelected) 24.dp else 8.dp,
+                    animationSpec = tween(durationMillis = 280),
+                    label = "carousel_dot_width"
+                )
+                val dotColor by animateColorAsState(
+                    targetValue = if (isSelected) game.accent else cs.outline.copy(alpha = 0.65f),
+                    animationSpec = tween(durationMillis = 280),
+                    label = "carousel_dot_color"
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable {
+                            scope.launch { pagerState.animateScrollToPage(index) }
+                        }
+                        .semantics { contentDescription = s.gameTitles[game].orEmpty() }
+                        .testTag("carousel_dot_$index")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = dotWidth, height = 8.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                }
             }
         }
     }

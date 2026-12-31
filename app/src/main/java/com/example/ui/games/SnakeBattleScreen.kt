@@ -140,13 +140,11 @@ fun SnakeBattleScreen(
     snakeStyles: Map<PlayerId, SnakeStyle> = defaultSnakeStyles(),
     tabletopMode: Boolean,
     soundEnabled: Boolean,
-    musicPlaying: Boolean,
     soundEngine: SoundEngine,
     onHome: () -> Unit,
     onRestart: () -> Unit,
     onToggleSound: () -> Unit,
     onToggleTabletop: () -> Unit,
-    onOpenMusic: () -> Unit,
     onRoundFinished: (RoundResult) -> Unit
 ) {
     val defaultStyles = remember { defaultSnakeStyles() }
@@ -745,12 +743,10 @@ fun SnakeBattleScreen(
                     soundEnabled = soundEnabled,
                     tabletopMode = tabletopMode,
                     showTabletopToggle = false,
-                    musicPlaying = musicPlaying,
                     onHome = safeHome,
                     onRestart = safeRestart,
                     onToggleSound = onToggleSound,
-                    onToggleTabletop = onToggleTabletop,
-                    onOpenMusic = onOpenMusic
+                    onToggleTabletop = onToggleTabletop
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -6,8 +6,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.audio.MusicPlayerEngine
-import com.example.audio.MusicTrackId
 import com.example.audio.SoundEngine
 import com.example.data.HighScoreStore
 import com.example.firebase.CloudHighScore
@@ -80,9 +78,6 @@ class PartyViewModel(
             soundEnabled = store.loadSoundEnabled(),
             language = AppLanguage.fromCode(store.loadLanguageCode()),
             isDarkTheme = store.loadDarkTheme(),
-            musicPlaying = true,
-            musicVolume = 0.30f,
-            currentTrack = MusicTrackId.TRACK_1,
             highScores = store.loadHighScores()
         )
     )
@@ -151,20 +146,7 @@ class PartyViewModel(
                 )
         }
 
-    val musicEngine = MusicPlayerEngine(application) { track ->
-        _uiState.update { it.copy(currentTrack = track) }
-    }
-
     init {
-        _uiState.update { it.copy(musicVolume = musicEngine.volume) }
-        musicEngine.play()
-        _uiState.update {
-            it.copy(
-                musicPlaying = musicEngine.isPlaying,
-                currentTrack = musicEngine.currentTrack
-            )
-        }
-
         // Save linked Google account locally & sync/hydrate Firestore profile and high scores (skipped for guests)
         if (cloudRepository != null && currentUserId.isNotBlank()) {
             store.saveLinkedAccount(
@@ -514,45 +496,6 @@ class PartyViewModel(
         }
     }
 
-    fun openMusicDialog() {
-        soundEngine.playTap()
-        _uiState.update { it.copy(showMusicDialog = true) }
-    }
-
-    fun closeMusicDialog() {
-        _uiState.update { it.copy(showMusicDialog = false) }
-    }
-
-    fun toggleMusicPlayback() {
-        val nowPlaying = musicEngine.togglePlayPause()
-        _uiState.update { it.copy(musicPlaying = nowPlaying) }
-    }
-
-    fun setMusicVolume(volume: Float) {
-        musicEngine.setVolume(volume)
-        _uiState.update { it.copy(musicVolume = musicEngine.volume) }
-    }
-
-    fun selectMusicTrack(track: MusicTrackId) {
-        musicEngine.selectTrack(track)
-        _uiState.update {
-            it.copy(
-                currentTrack = musicEngine.currentTrack,
-                musicPlaying = musicEngine.isPlaying
-            )
-        }
-    }
-
-    fun skipToNextTrack() {
-        musicEngine.skipToNextTrack()
-        _uiState.update {
-            it.copy(
-                currentTrack = musicEngine.currentTrack,
-                musicPlaying = musicEngine.isPlaying
-            )
-        }
-    }
-
     fun setPlayerCount(count: Int) {
         soundEngine.playTap()
         _uiState.update { it.copy(playerCount = count.coerceIn(1, 4)) }
@@ -804,7 +747,6 @@ class PartyViewModel(
     override fun onCleared() {
         super.onCleared()
         soundEngine.release()
-        musicEngine.release()
     }
 
     companion object {
