@@ -10,6 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore Firebase config
+        run: git show 37ab5ee:app/google-services.json > app/google-services.json
 
       - uses: actions/setup-java@v4
         with:
