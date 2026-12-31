@@ -198,25 +198,61 @@ fun AuthScreen(
             }
         }
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Left column: emblem, title, subtitle & cloud perks
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = cs.surface,
+                    border = BorderStroke(1.dp, cs.outline),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onToggleLanguage() }
+                        .testTag("auth_language_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Language,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (language == AppLanguage.AR) "English" else "العربية",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = cs.onSurface,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
-                    .weight(1.05f)
-                    .widthIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(110.dp),
+                    modifier = Modifier.size(124.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(
@@ -241,7 +277,7 @@ fun AuthScreen(
                     }
                     Box(
                         modifier = Modifier
-                            .size(88.dp)
+                            .size(98.dp)
                             .graphicsLayer {
                                 scaleX = pulse
                                 scaleY = pulse
@@ -271,7 +307,7 @@ fun AuthScreen(
                 )
                 Text(
                     text = s.authSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
@@ -283,8 +319,8 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         AuthPerkRow(
                             icon = Icons.Rounded.EmojiEvents,
@@ -305,49 +341,13 @@ fun AuthScreen(
                 }
             }
 
-            // Right column: language toggle, error banner, Google Sign-In & Play as Guest
             Column(
                 modifier = Modifier
-                    .weight(0.95f)
-                    .widthIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = cs.surface,
-                        border = BorderStroke(1.dp, cs.outline),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(50))
-                            .clickable { onToggleLanguage() }
-                            .testTag("auth_language_toggle")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Language,
-                                contentDescription = null,
-                                tint = cs.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = if (language == AppLanguage.AR) "English" else "العربية",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.onSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
 
                 if (errorMessage != null) {
                     Surface(

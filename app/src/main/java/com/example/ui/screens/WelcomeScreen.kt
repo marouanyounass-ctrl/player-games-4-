@@ -169,17 +169,17 @@ fun WelcomeScreen(
             }
         }
 
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 32.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically)
         ) {
-            // Left: Animated glowing 4-player emblem
+            // Animated glowing 4-player emblem
             Box(
-                modifier = Modifier.size(184.dp),
+                modifier = Modifier.size(188.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(
@@ -205,7 +205,7 @@ fun WelcomeScreen(
 
                 Box(
                     modifier = Modifier
-                        .size(144.dp)
+                        .size(148.dp)
                         .graphicsLayer {
                             scaleX = emblemPulse
                             scaleY = emblemPulse
@@ -243,13 +243,13 @@ fun WelcomeScreen(
                 }
             }
 
-            // Right: Welcome title, player pills, progress bar, and Start button
+            // Welcome title, player pills, progress bar, and Start button
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .widthIn(max = 420.dp),
+                    .fillMaxWidth()
+                    .widthIn(max = 380.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
             ) {
                 AnimatedVisibility(
                     visible = revealed,

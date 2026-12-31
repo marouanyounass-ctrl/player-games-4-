@@ -296,29 +296,56 @@ fun TapRaceScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Single compact top utility bar
+            // Compact top utility bar
             InGameUtilityBar(
                 soundEnabled = soundEnabled,
                 tabletopMode = tabletopMode,
-                showTabletopToggle = false,
+                showTabletopToggle = playerCount >= 2,
                 onHome = safeHome,
                 onRestart = safeRestart,
                 onToggleSound = onToggleSound,
                 onToggleTabletop = onToggleTabletop
             )
 
-            // Wide landscape multi-lane asphalt racing circuit
+            // Top player tap pad(s) for 2P-4P tabletop play
+            if (playerCount >= 2) {
+                val topPads = when (playerCount) {
+                    2 -> listOfNotNull(blue)
+                    3 -> listOfNotNull(blue, green)
+                    else -> listOfNotNull(blue, green)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.95f),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    topPads.forEach { racer ->
+                        BigTapPad(
+                            racer = racer,
+                            style = styleFor(racer.id),
+                            rotated180 = tabletopMode,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            onTap = { registerTap(racer.id, fromHuman = true) }
+                        )
+                    }
+                }
+            }
+
+            // Full-width multi-lane asphalt racing circuit
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = ArcadeBgDeep,
                 border = BorderStroke(2.5.dp, ArcadeBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1.35f)
+                    .weight(if (playerCount == 1) 1.4f else 1.25f)
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -342,7 +369,7 @@ fun TapRaceScreen(
                             finishX = finishX
                         )
 
-                        val vehicleLen = (laneH * 0.92f).coerceIn(28.dp.toPx(), 46.dp.toPx())
+                        val vehicleLen = (laneH * 0.90f).coerceIn(26.dp.toPx(), 44.dp.toPx())
                         racers.forEachIndexed { idx, r ->
                             val cy = roadTop + idx * laneH + laneH / 2f
                             val style = styleFor(r.id)
@@ -390,20 +417,18 @@ fun TapRaceScreen(
                 }
             }
 
-            // Landscape side-by-side tap pads row (no clipping or overlap for 1P-4P!)
+            // Bottom player tap pad(s) (Red for 1P-3P, Red + Yellow for 4P)
+            val bottomPads = when (playerCount) {
+                4 -> listOfNotNull(red, yellow)
+                else -> listOfNotNull(red)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(if (playerCount == 1) 1.0f else 0.95f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val activeHumanPads = when (playerCount) {
-                    1 -> listOfNotNull(red)
-                    2 -> listOfNotNull(red, blue)
-                    3 -> listOfNotNull(red, blue, green)
-                    else -> listOfNotNull(red, blue, green, yellow)
-                }
-                activeHumanPads.forEach { racer ->
+                bottomPads.forEach { racer ->
                     BigTapPad(
                         racer = racer,
                         style = styleFor(racer.id),

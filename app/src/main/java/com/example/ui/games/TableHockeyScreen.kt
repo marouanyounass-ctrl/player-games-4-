@@ -638,11 +638,11 @@ fun TableHockeyScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Compact landscape top HUD: utility bar + score chips + AI selector + timer
+            // Portrait HUD Row 1: utility bar + timer pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -658,80 +658,6 @@ fun TableHockeyScreen(
                     onToggleTabletop = onToggleTabletop
                 )
 
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    paddles.forEach { p ->
-                        val st = styleFor(p.id)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = st.color.darkColor.copy(alpha = 0.88f),
-                            border = BorderStroke(1.3.dp, st.color.color),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(st.color.color)
-                                )
-                                Spacer(Modifier.size(4.dp))
-                                Text(
-                                    text = "${s.playerDisplayName(p.id, customNames)}: ${p.score}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ArcadeTextPrimary,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (playerCount == 1) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = 6.dp)
-                    ) {
-                        listOf(1 to "1v1", 2 to "1v2", 3 to "1v3").forEach { (bots, label) ->
-                            val selected = aiOpponentCount == bots
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (selected) HockeyAccent else cs.surface,
-                                border = BorderStroke(
-                                    width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
-                                ),
-                                onClick = {
-                                    if (aiOpponentCount != bots) {
-                                        soundEngine.playTap()
-                                        aiOpponentCount = bots
-                                    }
-                                }
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) ArcadeBgDeep else cs.onSurface,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = if (timeLeft <= 10f) ArcadeDanger.copy(alpha = 0.25f) else cs.surface,
@@ -742,170 +668,248 @@ fun TableHockeyScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = if (timeLeft <= 10f) ArcadeDanger else cs.onSurface,
                         fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                     )
                 }
             }
 
-            // Landscape Arena with Fixed Transparent Glass Joysticks on Left & Right Flanks
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+            // Portrait HUD Row 2: player score chips evenly spaced across full width
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Full-width Air Hockey Ice Rink behind the fixed glass joysticks
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = if (playerCount == 1) 12.dp else 8.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xFF9AC5E8))
-                        .border(3.dp, Color(0xFF4F8CC9), RoundedCornerShape(24.dp))
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        if (readTick < 0L || size.minDimension <= 4f) return@Canvas
-                        val w = size.width
-                        val h = size.height
-                        val sMin = size.minDimension
-
-                        val topPad = paddles.firstOrNull { it.side == RinkSide.TOP }
-                        val botPad = paddles.firstOrNull { it.side == RinkSide.BOTTOM }
-                        val leftPad = paddles.firstOrNull { it.side == RinkSide.LEFT }
-                        val rightPad = paddles.firstOrNull { it.side == RinkSide.RIGHT }
-                        drawHockeyRink(
-                            twoPlayerMode = paddles.size == 2,
-                            goalHalfSpan = GOAL_HALF_SPAN,
-                            hasTop = topPad != null,
-                            hasBottom = botPad != null,
-                            hasLeft = leftPad != null,
-                            hasRight = rightPad != null,
-                            topColor = topPad?.let { styleFor(it.id).color.color } ?: Color.Transparent,
-                            bottomColor = botPad?.let { styleFor(it.id).color.color } ?: Color.Transparent,
-                            leftColor = leftPad?.let { styleFor(it.id).color.color } ?: Color.Transparent,
-                            rightColor = rightPad?.let { styleFor(it.id).color.color } ?: Color.Transparent
-                        )
-
-                        // Subtle dark slate puck motion trail
-                        val puckR = (PUCK_RADIUS * sMin).coerceAtLeast(6f)
-                        puckTrail.forEachIndexed { idx, pt ->
-                            val frac = 1f - idx.toFloat() / puckTrail.size.coerceAtLeast(1)
-                            drawCircle(
-                                color = Color(0x33181B22).copy(alpha = frac * 0.22f),
-                                radius = (puckR * frac * 0.88f).coerceAtLeast(1f),
-                                center = Offset(pt.x * w, pt.y * h)
-                            )
-                        }
-
-                        drawHockeyPuck(
-                            center = Offset(puckX * w, puckY * h),
-                            radius = puckR
-                        )
-
-                        val padR = (PADDLE_RADIUS * sMin).coerceAtLeast(12f)
-                        for (p in paddles) {
-                            val ox = p.x * w
-                            val oy = p.y * h
-                            val aimAngle = atan2((puckY - p.y) * h, (puckX - p.x) * w)
-                            drawHockeyPlayer(
-                                center = Offset(ox, oy),
-                                radius = padR,
-                                facingAngleRad = aimAngle,
-                                style = styleFor(p.id)
-                            )
-                        }
-
-                        for (sp in sparks) {
-                            drawCircle(
-                                color = sp.color.copy(alpha = sp.life.coerceIn(0f, 1f)),
-                                radius = (5.dp.toPx() * sp.life).coerceAtLeast(1f),
-                                center = Offset(sp.x * w, sp.y * h)
-                            )
-                        }
-                    }
-
-                    goalBannerColor?.let { banner ->
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = ArcadeBgDeep.copy(alpha = 0.88f),
-                            border = BorderStroke(3.dp, banner),
-                            modifier = Modifier.align(Alignment.Center)
+                paddles.forEach { p ->
+                    val st = styleFor(p.id)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = st.color.darkColor.copy(alpha = 0.88f),
+                        border = BorderStroke(1.3.dp, st.color.color),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(st.color.color)
+                            )
+                            Spacer(Modifier.size(4.dp))
                             Text(
-                                text = "⚽ ${s.hockeyGoalBanner}",
-                                style = MaterialTheme.typography.displayMedium,
-                                color = banner,
+                                text = "${s.playerDisplayName(p.id, customNames)}: ${p.score}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ArcadeTextPrimary,
                                 fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp)
+                                maxLines = 1
                             )
                         }
                     }
                 }
+            }
 
-                // Fixed transparent glass joysticks anchored firmly on Left & Right edges (never move or float)
+            // Optional 1P AI opponent count selector (1v1 / 1v2 / 1v3)
+            if (playerCount == 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(1 to "1v1", 2 to "1v2", 3 to "1v3").forEach { (bots, label) ->
+                        val selected = aiOpponentCount == bots
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) HockeyAccent else cs.surface,
+                            border = BorderStroke(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
+                            ),
+                            onClick = {
+                                if (aiOpponentCount != bots) {
+                                    soundEngine.playTap()
+                                    aiOpponentCount = bots
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) ArcadeBgDeep else cs.onSurface,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Top fixed glass joystick dock (outside the rink so nothing covers gameplay)
+            if (blue != null || green != null) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    // Left flank (P1 Red, plus P3 Green in 3P/4P)
-                    Column(
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .fillMaxHeight()
-                            .width(128.dp)
-                            .padding(start = 10.dp, top = 8.dp, bottom = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = if (green != null) Arrangement.SpaceEvenly else Arrangement.Bottom
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = if (green != null && blue != null) {
+                            Arrangement.SpaceBetween
+                        } else {
+                            Arrangement.Center
+                        },
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (green != null) {
                             HockeyGlassJoystick(
                                 label = green.id.shortLabel,
                                 accent = styleFor(green.id).color.color,
-                                padSize = 100.dp,
+                                padSize = 86.dp,
                                 enabled = countdown < 0 && !finished,
                                 modifier = Modifier.testTag("hockey_stick_p3"),
                                 onVectorChange = { x, y -> green.inputX = x; green.inputY = y }
                             )
                         }
+                        if (blue != null) {
+                            HockeyGlassJoystick(
+                                label = blue.id.shortLabel,
+                                accent = styleFor(blue.id).color.color,
+                                padSize = if (green != null) 86.dp else 94.dp,
+                                enabled = countdown < 0 && !finished,
+                                modifier = Modifier.testTag("hockey_stick_p2"),
+                                onVectorChange = { x, y -> blue.inputX = x; blue.inputY = y }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Unobstructed vertical Air Hockey Ice Rink
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xFF9AC5E8))
+                    .border(3.dp, Color(0xFF4F8CC9), RoundedCornerShape(24.dp))
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (readTick < 0L || size.minDimension <= 4f) return@Canvas
+                    val w = size.width
+                    val h = size.height
+                    val sMin = size.minDimension
+
+                    val topPad = paddles.firstOrNull { it.side == RinkSide.TOP }
+                    val botPad = paddles.firstOrNull { it.side == RinkSide.BOTTOM }
+                    val leftPad = paddles.firstOrNull { it.side == RinkSide.LEFT }
+                    val rightPad = paddles.firstOrNull { it.side == RinkSide.RIGHT }
+                    drawHockeyRink(
+                        twoPlayerMode = paddles.size == 2,
+                        goalHalfSpan = GOAL_HALF_SPAN,
+                        hasTop = topPad != null,
+                        hasBottom = botPad != null,
+                        hasLeft = leftPad != null,
+                        hasRight = rightPad != null,
+                        topColor = topPad?.let { styleFor(it.id).color.color } ?: Color.Transparent,
+                        bottomColor = botPad?.let { styleFor(it.id).color.color } ?: Color.Transparent,
+                        leftColor = leftPad?.let { styleFor(it.id).color.color } ?: Color.Transparent,
+                        rightColor = rightPad?.let { styleFor(it.id).color.color } ?: Color.Transparent
+                    )
+
+                    // Subtle dark slate puck motion trail
+                    val puckR = (PUCK_RADIUS * sMin).coerceAtLeast(6f)
+                    puckTrail.forEachIndexed { idx, pt ->
+                        val frac = 1f - idx.toFloat() / puckTrail.size.coerceAtLeast(1)
+                        drawCircle(
+                            color = Color(0x33181B22).copy(alpha = frac * 0.22f),
+                            radius = (puckR * frac * 0.88f).coerceAtLeast(1f),
+                            center = Offset(pt.x * w, pt.y * h)
+                        )
+                    }
+
+                    drawHockeyPuck(
+                        center = Offset(puckX * w, puckY * h),
+                        radius = puckR
+                    )
+
+                    val padR = (PADDLE_RADIUS * sMin).coerceAtLeast(12f)
+                    for (p in paddles) {
+                        val ox = p.x * w
+                        val oy = p.y * h
+                        val aimAngle = atan2((puckY - p.y) * h, (puckX - p.x) * w)
+                        drawHockeyPlayer(
+                            center = Offset(ox, oy),
+                            radius = padR,
+                            facingAngleRad = aimAngle,
+                            style = styleFor(p.id)
+                        )
+                    }
+
+                    for (sp in sparks) {
+                        drawCircle(
+                            color = sp.color.copy(alpha = sp.life.coerceIn(0f, 1f)),
+                            radius = (5.dp.toPx() * sp.life).coerceAtLeast(1f),
+                            center = Offset(sp.x * w, sp.y * h)
+                        )
+                    }
+                }
+
+                goalBannerColor?.let { banner ->
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = ArcadeBgDeep.copy(alpha = 0.88f),
+                        border = BorderStroke(3.dp, banner),
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {
+                        Text(
+                            text = "⚽ ${s.hockeyGoalBanner}",
+                            style = MaterialTheme.typography.displayMedium,
+                            color = banner,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+
+            // Bottom fixed glass joystick dock (outside the rink so nothing covers gameplay)
+            if (red != null || yellow != null) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = if (red != null && yellow != null) {
+                            Arrangement.SpaceBetween
+                        } else {
+                            Arrangement.Center
+                        },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         if (red != null) {
                             HockeyGlassJoystick(
                                 label = red.id.shortLabel,
                                 accent = styleFor(red.id).color.color,
-                                padSize = if (green != null) 100.dp else 118.dp,
+                                padSize = when {
+                                    yellow != null -> 86.dp
+                                    playerCount == 1 -> 108.dp
+                                    else -> 94.dp
+                                },
                                 enabled = countdown < 0 && !finished,
                                 modifier = Modifier.testTag("hockey_stick_p1"),
                                 onVectorChange = { x, y -> red.inputX = x; red.inputY = y }
                             )
                         }
-                    }
-
-                    // Right flank (P2 Blue, plus P4 Yellow in 4P)
-                    if (blue != null || yellow != null) {
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .fillMaxHeight()
-                                .width(128.dp)
-                                .padding(end = 10.dp, top = 8.dp, bottom = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = if (yellow != null) Arrangement.SpaceEvenly else Arrangement.Bottom
-                        ) {
-                            if (yellow != null) {
-                                HockeyGlassJoystick(
-                                    label = yellow.id.shortLabel,
-                                    accent = styleFor(yellow.id).color.color,
-                                    padSize = 100.dp,
-                                    enabled = countdown < 0 && !finished,
-                                    modifier = Modifier.testTag("hockey_stick_p4"),
-                                    onVectorChange = { x, y -> yellow.inputX = x; yellow.inputY = y }
-                                )
-                            }
-                            if (blue != null) {
-                                HockeyGlassJoystick(
-                                    label = blue.id.shortLabel,
-                                    accent = styleFor(blue.id).color.color,
-                                    padSize = if (yellow != null) 100.dp else 118.dp,
-                                    enabled = countdown < 0 && !finished,
-                                    modifier = Modifier.testTag("hockey_stick_p2"),
-                                    onVectorChange = { x, y -> blue.inputX = x; blue.inputY = y }
-                                )
-                            }
+                        if (yellow != null) {
+                            HockeyGlassJoystick(
+                                label = yellow.id.shortLabel,
+                                accent = styleFor(yellow.id).color.color,
+                                padSize = 86.dp,
+                                enabled = countdown < 0 && !finished,
+                                modifier = Modifier.testTag("hockey_stick_p4"),
+                                onVectorChange = { x, y -> yellow.inputX = x; yellow.inputY = y }
+                            )
                         }
                     }
                 }

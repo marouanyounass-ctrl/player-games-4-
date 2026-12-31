@@ -555,160 +555,37 @@ fun SumoBumperScreen(
         ArcadeBackdrop()
 
         val sStrings = LocalStrings.current
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left Flank Controls (P1 Red, and P3 Green for 3P/4P)
-            Column(
-                modifier = Modifier
-                    .width(if (playerCount >= 3) 120.dp else 140.dp)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = if (playerCount >= 3) Arrangement.SpaceEvenly else Arrangement.Center
-            ) {
-                if (playerCount >= 3 && green != null) {
-                    PlayerCornerJoystick(
-                        player = green.id,
-                        alive = green.alive,
-                        dashReadyRatio = 1f - (green.dashCooldown / DASH_COOLDOWN_SEC),
-                        rotated180 = false,
-                        padSize = 98.dp,
-                        onVectorChange = { x, y -> green.inputX = x; green.inputY = y },
-                        onDash = { triggerDash(green.id) }
-                    )
-                }
-                if (red != null) {
-                    PlayerCornerJoystick(
-                        player = red.id,
-                        alive = red.alive,
-                        dashReadyRatio = 1f - (red.dashCooldown / DASH_COOLDOWN_SEC),
-                        rotated180 = false,
-                        padSize = if (playerCount >= 3) 98.dp else 124.dp,
-                        onVectorChange = { x, y -> red.inputX = x; red.inputY = y },
-                        onDash = { triggerDash(red.id) }
-                    )
-                }
-            }
+            // Compact Top Utility Bar
+            InGameUtilityBar(
+                soundEnabled = soundEnabled,
+                tabletopMode = tabletopMode,
+                showTabletopToggle = playerCount >= 2,
+                onHome = safeHome,
+                onRestart = safeRestart,
+                onToggleSound = onToggleSound,
+                onToggleTabletop = onToggleTabletop
+            )
 
-            // Center Column: Compact Utility Bar + Large Square Sumo Dohyo Arena
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                InGameUtilityBar(
-                    soundEnabled = soundEnabled,
-                    tabletopMode = tabletopMode,
-                    showTabletopToggle = false,
-                    onHome = safeHome,
-                    onRestart = safeRestart,
-                    onToggleSound = onToggleSound,
-                    onToggleTabletop = onToggleTabletop
-                )
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(1f)
-                    ) {
-                        if (readTick < 0L || size.minDimension <= 2f) return@Canvas
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val scale = size.minDimension / 2f
-
-                        // Authentic sandy clay dohyo arena with braided straw tawara rope
-                        drawSumoDohyo(
-                            center = center,
-                            scale = scale,
-                            arenaRadius = arenaRadius,
-                            timeSec = animTime
-                        )
-
-                        // Sand dust & collision sparks
-                        for (sp in sparks) {
-                            drawCircle(
-                                color = sp.color.copy(alpha = sp.life.coerceIn(0f, 1f) * 0.88f),
-                                radius = (5.dp.toPx() * sp.life).coerceAtLeast(1.2f),
-                                center = Offset(center.x + sp.x * scale, center.y + sp.y * scale)
-                            )
-                        }
-
-                        // Glowing Power-Up orbs inside the dohyo
-                        for (pu in powerUps) {
-                            drawPowerUpOrb(
-                                center = Offset(center.x + pu.x * scale, center.y + pu.y * scale),
-                                radius = (scale * 0.09f).coerceAtLeast(11f),
-                                type = pu.type,
-                                timeSec = animTime
-                            )
-                        }
-
-                        // Expressive top-down Sumo wrestler characters
-                        val gripThreshold = arenaRadius - BALL_RADIUS * 1.45f
-                        for (b in balls) {
-                            if (!b.alive) continue
-                            val pos = Offset(center.x + b.x * scale, center.y + b.y * scale)
-                            val wr = (BALL_RADIUS * scale).coerceAtLeast(10f)
-                            val spdRatio = (hypot(b.vx, b.vy) / MAX_WRESTLER_SPEED).coerceIn(0f, 1f)
-                            if (b.speedBoostTimer > 0f) {
-                                drawSpeedAura(pos, wr * 1.24f, animTime)
-                            }
-                            if (b.shieldTimer > 0f) {
-                                drawShieldRing(pos, wr * 1.32f, animTime)
-                            }
-                            drawSumoWrestler(
-                                center = pos,
-                                radius = wr,
-                                facingAngleRad = b.facingAngle,
-                                speedRatio = spdRatio,
-                                style = styleFor(b.id),
-                                dashActive = b.dashActiveTime > 0f || b.powerSurgeTimer > 0f,
-                                onEdge = hypot(b.x, b.y) > gripThreshold,
-                                timeSec = animTime
-                            )
-                        }
-                    }
-                }
-
-                if (playerCount == 1) {
-                    Text(
-                        text = sStrings.sumoHint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // Right Flank Controls (KO Badge in 1P, or P2 Blue / P4 Yellow joysticks in multiplayer)
-            Column(
-                modifier = Modifier
-                    .width(if (playerCount >= 4) 120.dp else 140.dp)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = if (playerCount >= 4) Arrangement.SpaceEvenly else Arrangement.Center
-            ) {
-                if (playerCount == 1) {
+            // Top Flank Controls (KO pill in 1P, or opponent joysticks rotated in tabletop mode)
+            when (playerCount) {
+                1 -> {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = MaterialTheme.shapes.medium,
                         border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = "KO",
@@ -717,32 +594,215 @@ fun SumoBumperScreen(
                             )
                             Text(
                                 text = "${red?.knockouts ?: 0}",
-                                style = MaterialTheme.typography.displaySmall,
+                                style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
-                } else {
-                    if (playerCount >= 4 && yellow != null) {
-                        PlayerCornerJoystick(
-                            player = yellow.id,
-                            alive = yellow.alive,
-                            dashReadyRatio = 1f - (yellow.dashCooldown / DASH_COOLDOWN_SEC),
-                            rotated180 = false,
-                            padSize = 98.dp,
-                            onVectorChange = { x, y -> yellow.inputX = x; yellow.inputY = y },
-                            onDash = { triggerDash(yellow.id) }
+                }
+                2 -> {
+                    if (blue != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            PlayerCornerJoystick(
+                                player = blue.id,
+                                alive = blue.alive,
+                                dashReadyRatio = 1f - (blue.dashCooldown / DASH_COOLDOWN_SEC),
+                                rotated180 = tabletopMode,
+                                padSize = 114.dp,
+                                onVectorChange = { x, y -> blue.inputX = x; blue.inputY = y },
+                                onDash = { triggerDash(blue.id) }
+                            )
+                        }
+                    }
+                }
+                3 -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (blue != null) {
+                            PlayerCornerJoystick(
+                                player = blue.id,
+                                alive = blue.alive,
+                                dashReadyRatio = 1f - (blue.dashCooldown / DASH_COOLDOWN_SEC),
+                                rotated180 = tabletopMode,
+                                padSize = 104.dp,
+                                onVectorChange = { x, y -> blue.inputX = x; blue.inputY = y },
+                                onDash = { triggerDash(blue.id) }
+                            )
+                        }
+                        if (green != null) {
+                            PlayerCornerJoystick(
+                                player = green.id,
+                                alive = green.alive,
+                                dashReadyRatio = 1f - (green.dashCooldown / DASH_COOLDOWN_SEC),
+                                rotated180 = tabletopMode,
+                                padSize = 104.dp,
+                                onVectorChange = { x, y -> green.inputX = x; green.inputY = y },
+                                onDash = { triggerDash(green.id) }
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (green != null) {
+                            PlayerCornerJoystick(
+                                player = green.id,
+                                alive = green.alive,
+                                dashReadyRatio = 1f - (green.dashCooldown / DASH_COOLDOWN_SEC),
+                                rotated180 = tabletopMode,
+                                padSize = 104.dp,
+                                onVectorChange = { x, y -> green.inputX = x; green.inputY = y },
+                                onDash = { triggerDash(green.id) }
+                            )
+                        }
+                        if (yellow != null) {
+                            PlayerCornerJoystick(
+                                player = yellow.id,
+                                alive = yellow.alive,
+                                dashReadyRatio = 1f - (yellow.dashCooldown / DASH_COOLDOWN_SEC),
+                                rotated180 = tabletopMode,
+                                padSize = 104.dp,
+                                onVectorChange = { x, y -> yellow.inputX = x; yellow.inputY = y },
+                                onDash = { triggerDash(yellow.id) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Center Full-Width Square Sumo Dohyo Arena
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .aspectRatio(1f)
+                ) {
+                    if (readTick < 0L || size.minDimension <= 2f) return@Canvas
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val scale = size.minDimension / 2f
+
+                    // Authentic sandy clay dohyo arena with braided straw tawara rope
+                    drawSumoDohyo(
+                        center = center,
+                        scale = scale,
+                        arenaRadius = arenaRadius,
+                        timeSec = animTime
+                    )
+
+                    // Sand dust & collision sparks
+                    for (sp in sparks) {
+                        drawCircle(
+                            color = sp.color.copy(alpha = sp.life.coerceIn(0f, 1f) * 0.88f),
+                            radius = (5.dp.toPx() * sp.life).coerceAtLeast(1.2f),
+                            center = Offset(center.x + sp.x * scale, center.y + sp.y * scale)
                         )
                     }
+
+                    // Glowing Power-Up orbs inside the dohyo
+                    for (pu in powerUps) {
+                        drawPowerUpOrb(
+                            center = Offset(center.x + pu.x * scale, center.y + pu.y * scale),
+                            radius = (scale * 0.09f).coerceAtLeast(11f),
+                            type = pu.type,
+                            timeSec = animTime
+                        )
+                    }
+
+                    // Expressive top-down Sumo wrestler characters
+                    val gripThreshold = arenaRadius - BALL_RADIUS * 1.45f
+                    for (b in balls) {
+                        if (!b.alive) continue
+                        val pos = Offset(center.x + b.x * scale, center.y + b.y * scale)
+                        val wr = (BALL_RADIUS * scale).coerceAtLeast(10f)
+                        val spdRatio = (hypot(b.vx, b.vy) / MAX_WRESTLER_SPEED).coerceIn(0f, 1f)
+                        if (b.speedBoostTimer > 0f) {
+                            drawSpeedAura(pos, wr * 1.24f, animTime)
+                        }
+                        if (b.shieldTimer > 0f) {
+                            drawShieldRing(pos, wr * 1.32f, animTime)
+                        }
+                        drawSumoWrestler(
+                            center = pos,
+                            radius = wr,
+                            facingAngleRad = b.facingAngle,
+                            speedRatio = spdRatio,
+                            style = styleFor(b.id),
+                            dashActive = b.dashActiveTime > 0f || b.powerSurgeTimer > 0f,
+                            onEdge = hypot(b.x, b.y) > gripThreshold,
+                            timeSec = animTime
+                        )
+                    }
+                }
+            }
+
+            // Bottom Flank Controls (Red in 1P-3P, Blue + Red in 4P matching starting corners)
+            if (playerCount <= 3) {
+                if (red != null) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        PlayerCornerJoystick(
+                            player = red.id,
+                            alive = red.alive,
+                            dashReadyRatio = 1f - (red.dashCooldown / DASH_COOLDOWN_SEC),
+                            rotated180 = false,
+                            padSize = 118.dp,
+                            onVectorChange = { x, y -> red.inputX = x; red.inputY = y },
+                            onDash = { triggerDash(red.id) }
+                        )
+                        if (playerCount == 1) {
+                            Text(
+                                text = sStrings.sumoHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if (blue != null) {
                         PlayerCornerJoystick(
                             player = blue.id,
                             alive = blue.alive,
                             dashReadyRatio = 1f - (blue.dashCooldown / DASH_COOLDOWN_SEC),
                             rotated180 = false,
-                            padSize = if (playerCount >= 4) 98.dp else 124.dp,
+                            padSize = 104.dp,
                             onVectorChange = { x, y -> blue.inputX = x; blue.inputY = y },
                             onDash = { triggerDash(blue.id) }
+                        )
+                    }
+                    if (red != null) {
+                        PlayerCornerJoystick(
+                            player = red.id,
+                            alive = red.alive,
+                            dashReadyRatio = 1f - (red.dashCooldown / DASH_COOLDOWN_SEC),
+                            rotated180 = false,
+                            padSize = 104.dp,
+                            onVectorChange = { x, y -> red.inputX = x; red.inputY = y },
+                            onDash = { triggerDash(red.id) }
                         )
                     }
                 }

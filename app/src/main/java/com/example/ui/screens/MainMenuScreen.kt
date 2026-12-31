@@ -135,7 +135,7 @@ fun MainMenuScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 920.dp),
+                    .widthIn(max = 600.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Header Row with Accessories & Settings buttons
@@ -453,7 +453,7 @@ fun MainMenuScreen(
                     }
                 }
 
-                // 6 Game Cards arranged in 2 wide landscape rows of 3
+                // 6 Game Cards arranged in 3 portrait rows of 2
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -473,6 +473,11 @@ fun MainMenuScreen(
                             onClick = { pendingGameLaunch = GameType.SUMO },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         GameSelectionCard(
                             gameType = GameType.TAP_RACE,
                             bestScore = uiState.highScores[GameType.TAP_RACE] ?: 0,
@@ -480,11 +485,6 @@ fun MainMenuScreen(
                             onClick = { pendingGameLaunch = GameType.TAP_RACE },
                             modifier = Modifier.weight(1f)
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
                         GameSelectionCard(
                             gameType = GameType.TERRITORY_PAINT,
                             bestScore = uiState.highScores[GameType.TERRITORY_PAINT] ?: 0,
@@ -492,6 +492,11 @@ fun MainMenuScreen(
                             onClick = { pendingGameLaunch = GameType.TERRITORY_PAINT },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         GameSelectionCard(
                             gameType = GameType.TABLE_HOCKEY,
                             bestScore = uiState.highScores[GameType.TABLE_HOCKEY] ?: 0,

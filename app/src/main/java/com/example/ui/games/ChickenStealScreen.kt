@@ -6,12 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -83,13 +82,13 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 private const val CHICKEN_DURATION_SEC = 40f
-// Slightly smaller circular arena centered at (0, 0) where 1.0 = half of Canvas side
-private const val FARM_ARENA_RADIUS = 0.88f
+// Enlarged circular arena centered at (0, 0) where 1.0 = half of Canvas side
+private const val FARM_ARENA_RADIUS = 0.94f
 private const val PEN_RADIUS = 0.30f
-private const val NEST_ORBIT = 0.64f
-private const val NEST_RADIUS = 0.19f
-private const val RUNNER_RADIUS = 0.085f
-private const val CHICK_RADIUS = 0.052f
+private const val NEST_ORBIT = 0.69f
+private const val NEST_RADIUS = 0.185f
+private const val RUNNER_RADIUS = 0.082f
+private const val CHICK_RADIUS = 0.050f
 private const val INITIAL_CHICKS = 11
 
 private const val FARMER_WALK_SPEED = 0.56f
@@ -249,7 +248,7 @@ fun ChickenStealScreen(
         val ny = pos.y / h
         return when (playerCount) {
             1 -> PlayerId.RED
-            2 -> if (nx < 0.5f) PlayerId.RED else PlayerId.BLUE
+            2 -> if (ny >= 0.5f) PlayerId.RED else PlayerId.BLUE
             3 -> when {
                 ny < 0.5f && nx < 0.5f -> PlayerId.GREEN
                 ny >= 0.5f && nx < 0.5f -> PlayerId.RED
@@ -777,13 +776,15 @@ fun ChickenStealScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Compact landscape HUD
+            // Portrait HUD Row 1: utility bar + timer pill
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -797,44 +798,6 @@ fun ChickenStealScreen(
                     onToggleTabletop = onToggleTabletop
                 )
 
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    runners.forEach { r ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = r.id.darkColor.copy(alpha = 0.88f),
-                            border = BorderStroke(1.3.dp, r.id.color),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(r.id.color)
-                                )
-                                Spacer(Modifier.size(4.dp))
-                                Text(
-                                    text = "${s.playerDisplayName(r.id, customNames)} 🐔 ${r.stashCount}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = ArcadeTextPrimary,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = if (timeLeft <= 8f) ArcadeDanger.copy(alpha = 0.25f) else cs.surface,
@@ -845,22 +808,62 @@ fun ChickenStealScreen(
                         style = MaterialTheme.typography.labelLarge,
                         color = if (timeLeft <= 8f) ArcadeDanger else cs.onSurface,
                         fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                     )
                 }
             }
 
-            // Centered circular farmyard arena (true circle in landscape)
-            Box(
+            // Portrait HUD Row 2: player score chips cleanly across full width
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                runners.forEach { r ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = r.id.darkColor.copy(alpha = 0.88f),
+                        border = BorderStroke(1.3.dp, r.id.color),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(r.id.color)
+                            )
+                            Spacer(Modifier.size(4.dp))
+                            Text(
+                                text = "${s.playerDisplayName(r.id, customNames)} 🐔 ${r.stashCount}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ArcadeTextPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Enlarged circular farmyard arena: fills maximum available square with zero clipping or overlap
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
+                val arenaSide = minOf(maxWidth, maxHeight)
                 Canvas(
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(1f)
+                        .size(arenaSide)
+                        .padding(4.dp)
                 ) {
                     if (readTick < 0L || size.minDimension <= 4f) return@Canvas
                     val center = Offset(size.width / 2f, size.height / 2f)

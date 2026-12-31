@@ -144,9 +144,9 @@ fun AccessoriesDialog(
             border = BorderStroke(width = 3.5.dp, color = activeAccent),
             shadowElevation = 14.dp,
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = 880.dp)
-                .heightIn(max = 640.dp)
+                .fillMaxWidth(0.95f)
+                .widthIn(max = 600.dp)
+                .heightIn(max = 740.dp)
         ) {
             Column(
                 modifier = Modifier

@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         val store = HighScoreStore(applicationContext)
         musicEngine = BackgroundMusicEngine(initialEnabled = store.loadMusicEnabled())
         enableEdgeToEdge()
@@ -312,9 +312,9 @@ private fun AuthenticatedAppShell(
     val cloudHighScoresState by viewModel.cloudHighScoresState.collectAsStateWithLifecycle()
     val matchHistoryState by viewModel.matchHistoryState.collectAsStateWithLifecycle()
 
-    // Keep the entire app automatically rotated to landscape (left/right via sensor)
+    // Keep the entire app strictly locked to portrait orientation
     LaunchedEffect(activity) {
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 
     val layoutDir = if (uiState.language == AppLanguage.EN) {

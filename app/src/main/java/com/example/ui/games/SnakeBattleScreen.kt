@@ -729,36 +729,33 @@ fun SnakeBattleScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Single compact landscape top HUD: utility bar + player score chips
+            // Portrait top utility bar
+            InGameUtilityBar(
+                soundEnabled = soundEnabled,
+                tabletopMode = tabletopMode,
+                showTabletopToggle = false,
+                onHome = safeHome,
+                onRestart = safeRestart,
+                onToggleSound = onToggleSound,
+                onToggleTabletop = onToggleTabletop
+            )
+
+            // Player score chips row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                InGameUtilityBar(
-                    soundEnabled = soundEnabled,
-                    tabletopMode = tabletopMode,
-                    showTabletopToggle = false,
-                    onHome = safeHome,
-                    onRestart = safeRestart,
-                    onToggleSound = onToggleSound,
-                    onToggleTabletop = onToggleTabletop
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    snakes.forEach { sn ->
-                        SwipeZoneChip(sn.id, styleFor(sn.id), sn.score, sn.alive)
-                    }
+                snakes.forEach { sn ->
+                    SwipeZoneChip(sn.id, styleFor(sn.id), sn.score, sn.alive)
                 }
             }
 
-            // Spacious extended Snake Arena maximizing landscape real estate
+            // Spacious vertical Snake Arena maximizing portrait screen space
             Column(
                 modifier = Modifier
                     .weight(1f)
