@@ -41,6 +41,10 @@ service cloud.firestore {
       return diff in ['easy', 'medium', 'hard'];
     }
 
+    function isValidTournamentFormat(fmt) {
+      return fmt in ['single', 'bo3', 'bo5'];
+    }
+
     function isValidGameKey(key) {
       return key in [
         'snake',
@@ -56,6 +60,35 @@ service cloud.firestore {
       return isValidGameKey(key) || key == 'tournament';
     }
 
+    function isValidSessionWinsMap(m) {
+      return m is map &&
+             m.keys().hasOnly(['p0', 'p1', 'p2', 'p3']) &&
+             (!('p0' in m) || (m.p0 is int && m.p0 >= 0 && m.p0 <= 1000000)) &&
+             (!('p1' in m) || (m.p1 is int && m.p1 >= 0 && m.p1 <= 1000000)) &&
+             (!('p2' in m) || (m.p2 is int && m.p2 >= 0 && m.p2 <= 1000000)) &&
+             (!('p3' in m) || (m.p3 is int && m.p3 >= 0 && m.p3 <= 1000000));
+    }
+
+    function isValidCustomNamesMap(m) {
+      return m is map &&
+             m.keys().hasOnly(['p0', 'p1', 'p2', 'p3']) &&
+             (!('p0' in m) || (m.p0 is string && m.p0.size() <= 16)) &&
+             (!('p1' in m) || (m.p1 is string && m.p1.size() <= 16)) &&
+             (!('p2' in m) || (m.p2 is string && m.p2.size() <= 16)) &&
+             (!('p3' in m) || (m.p3 is string && m.p3.size() <= 16));
+    }
+
+    function isValidAccessoriesMap(m) {
+      return m is map && m.size() <= 60;
+    }
+
+    // Prevent older offline/stale clients from overwriting newer synced player state
+    function isNotOlderClientUpdate() {
+      return !('clientUpdatedAtMs' in existing()) ||
+             !('clientUpdatedAtMs' in incoming()) ||
+             incoming().clientUpdatedAtMs >= existing().clientUpdatedAtMs;
+    }
+
     // --- Schema Validation Blueprints ---
     function isValidUserProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
@@ -65,6 +98,12 @@ service cloud.firestore {
              data.soundEnabled is bool &&
              data.tabletopMode is bool &&
              isValidDifficulty(data.aiDifficulty) &&
+             (!('playerCount' in data) || (data.playerCount is int && data.playerCount >= 1 && data.playerCount <= 4)) &&
+             (!('tournamentFormat' in data) || isValidTournamentFormat(data.tournamentFormat)) &&
+             (!('sessionWins' in data) || isValidSessionWinsMap(data.sessionWins)) &&
+             (!('customPlayerNames' in data) || isValidCustomNamesMap(data.customPlayerNames)) &&
+             (!('accessories' in data) || isValidAccessoriesMap(data.accessories)) &&
+             (!('clientUpdatedAtMs' in data) || (data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0 && data.clientUpdatedAtMs <= 9999999999999)) &&
              data.totalWins is int && data.totalWins >= 0 && data.totalWins <= 10000000 &&
              data.totalTournamentsWon is int && data.totalTournamentsWon >= 0 && data.totalTournamentsWon <= 10000000 &&
              data.totalMatchesPlayed is int && data.totalMatchesPlayed >= 0 && data.totalMatchesPlayed <= 10000000 &&
@@ -95,7 +134,7 @@ service cloud.firestore {
 
     // --- Collection Rules ---
 
-    // Private synced user profile, settings, and cumulative stats
+    // Private synced user profile, settings, wins, accessories, player count, game mode, and stats
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if isOwner(userId);
@@ -126,6 +165,12 @@ service cloud.firestore {
                          'soundEnabled',
                          'tabletopMode',
                          'aiDifficulty',
+                         'playerCount',
+                         'tournamentFormat',
+                         'sessionWins',
+                         'customPlayerNames',
+                         'accessories',
+                         'clientUpdatedAtMs',
                          'totalWins',
                          'totalTournamentsWon',
                          'totalMatchesPlayed',
@@ -140,6 +185,7 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
+                       isNotOlderClientUpdate() &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'displayName',
                          'language',
@@ -147,6 +193,12 @@ service cloud.firestore {
                          'soundEnabled',
                          'tabletopMode',
                          'aiDifficulty',
+                         'playerCount',
+                         'tournamentFormat',
+                         'sessionWins',
+                         'customPlayerNames',
+                         'accessories',
+                         'clientUpdatedAtMs',
                          'totalWins',
                          'totalTournamentsWon',
                          'totalMatchesPlayed',

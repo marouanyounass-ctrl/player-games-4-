@@ -16,12 +16,43 @@ data class UserCloudProfile(
     val soundEnabled: Boolean = true,
     val tabletopMode: Boolean = true,
     val aiDifficulty: String = "medium",
+    val playerCount: Long = 2L,
+    val tournamentFormat: String = "single",
+    val sessionWins: Map<String, Long> = emptyMap(),
+    val customPlayerNames: Map<String, String> = emptyMap(),
+    val accessories: Map<String, String> = emptyMap(),
+    val clientUpdatedAtMs: Long = 0L,
     val totalWins: Long = 0L,
     val totalTournamentsWon: Long = 0L,
     val totalMatchesPlayed: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+/**
+ * Full client-side player state snapshot synced atomically with Firestore.
+ * Uses clientUpdatedAtMs so older data never overwrites newer data.
+ */
+data class PlayerStateSnapshot(
+    val displayName: String,
+    val language: String,
+    val darkTheme: Boolean,
+    val soundEnabled: Boolean,
+    val tabletopMode: Boolean,
+    val aiDifficulty: String,
+    val playerCount: Int,
+    val tournamentFormat: String,
+    val sessionWins: Map<String, Long>,
+    val customPlayerNames: Map<String, String>,
+    val accessories: Map<String, String>,
+    val clientUpdatedAtMs: Long
+)
+
+enum class SyncOutcome {
+    CREATED,
+    UPDATED,
+    SKIPPED_CLOUD_NEWER
+}
 
 @Keep
 @IgnoreExtraProperties

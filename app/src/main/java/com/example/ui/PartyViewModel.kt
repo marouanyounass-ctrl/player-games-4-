@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -12,6 +13,8 @@ import com.example.firebase.CloudHighScore
 import com.example.firebase.CloudSyncRepository
 import com.example.firebase.CloudUiState
 import com.example.firebase.MatchRecord
+import com.example.firebase.PlayerStateSnapshot
+import com.example.firebase.SyncOutcome
 import com.example.firebase.UserCloudProfile
 import com.example.model.AiDifficulty
 import com.example.model.AppLanguage
@@ -38,6 +41,8 @@ import com.example.model.stringsFor
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -60,13 +65,16 @@ class PartyViewModel(
     val soundEngine = SoundEngine(enabled = store.loadSoundEnabled())
 
     private var roundCounter = 0
-    private var cloudPrefsHydrated = false
+    private var initialCloudCheckDone = false
     private var localScoresPushed = false
+    private var pendingCloudSyncJob: Job? = null
 
     private val _uiState = MutableStateFlow(
         PartyUiState(
             screen = AppScreen.Menu,
-            playerCount = 2,
+            playerCount = store.loadPlayerCount(),
+            tournamentFormat = store.loadTournamentFormat(),
+            sessionWins = store.loadSessionWins(),
             aiDifficulty = store.loadAiDifficulty(),
             customPlayerNames = store.loadCustomPlayerNames(),
             snakeStyles = store.loadSnakeStyles(),
@@ -147,7 +155,7 @@ class PartyViewModel(
         }
 
     init {
-        // Save linked Google account locally & sync/hydrate Firestore profile and high scores (skipped for guests)
+        // Save linked Google account locally & perform conflict-safe cloud sync (skipped for guests)
         if (cloudRepository != null && currentUserId.isNotBlank()) {
             store.saveLinkedAccount(
                 uid = currentUserId,
@@ -156,53 +164,57 @@ class PartyViewModel(
                 photoUrl = userPhotoUrl
             )
 
-            viewModelScope.launch {
-                val s = _uiState.value
-                cloudRepository.ensureUserProfile(
-                    displayName = userDisplayName,
-                    language = s.language.code,
-                    darkTheme = s.isDarkTheme,
-                    soundEnabled = s.soundEnabled,
-                    tabletopMode = s.tabletopMode,
-                    aiDifficulty = s.aiDifficulty.storageKey
-                )
-            }
-
-            // Auto-load synced preferences & stats from Firestore into local store & UI
+            // Timestamp-safe profile hydration / restore (never overwrites newer data with older data)
             viewModelScope.launch {
                 cloudProfileState.collect { state ->
                     if (state is CloudUiState.Success) {
-                        val profile = state.data ?: return@collect
+                        val profile = state.data
+                        if (profile == null) {
+                            // First-ever sign-in for this account: upload current local snapshot
+                            if (!initialCloudCheckDone) {
+                                initialCloudCheckDone = true
+                                val initialTs = maxOf(
+                                    store.loadLocalStateUpdatedAtMs(),
+                                    System.currentTimeMillis()
+                                )
+                                store.saveLocalStateUpdatedAtMs(initialTs)
+                                store.saveLastSyncedUid(currentUserId)
+                                val outcome = cloudRepository.syncPlayerState(buildSnapshot(initialTs))
+                                if (outcome.isSuccess) {
+                                    store.saveLastSyncedUid(currentUserId)
+                                }
+                            }
+                            return@collect
+                        }
+
                         store.saveCachedCloudStats(
                             totalWins = profile.totalWins,
                             totalTournamentsWon = profile.totalTournamentsWon,
                             totalMatchesPlayed = profile.totalMatchesPlayed
                         )
-                        if (!cloudPrefsHydrated) {
-                            cloudPrefsHydrated = true
-                            val cloudLang = AppLanguage.fromCode(profile.language)
-                            val cloudDiff = AiDifficulty.fromKey(profile.aiDifficulty)
-                            store.saveLanguageCode(cloudLang.code)
-                            store.saveDarkTheme(profile.darkTheme)
-                            store.saveSoundEnabled(profile.soundEnabled)
-                            store.saveTabletopMode(profile.tabletopMode)
-                            store.saveAiDifficulty(cloudDiff)
-                            soundEngine.enabled = profile.soundEnabled
-                            _uiState.update { current ->
-                                current.copy(
-                                    language = cloudLang,
-                                    isDarkTheme = profile.darkTheme,
-                                    soundEnabled = profile.soundEnabled,
-                                    tabletopMode = profile.tabletopMode,
-                                    aiDifficulty = cloudDiff
-                                )
+
+                        val sameAccountAsLocal = store.loadLastSyncedUid() == currentUserId
+                        val effectiveLocalTs = if (sameAccountAsLocal) store.loadLocalStateUpdatedAtMs() else 0L
+                        val cloudTs = profile.clientUpdatedAtMs.coerceAtLeast(0L)
+
+                        if (cloudTs > effectiveLocalTs || (!sameAccountAsLocal && !initialCloudCheckDone)) {
+                            // Cloud is newer (or fresh reinstall / account switch): restore cloud -> local
+                            initialCloudCheckDone = true
+                            hydrateFromCloudProfile(profile, cloudTs)
+                            store.saveLastSyncedUid(currentUserId)
+                        } else if (!initialCloudCheckDone) {
+                            initialCloudCheckDone = true
+                            store.saveLastSyncedUid(currentUserId)
+                            if (effectiveLocalTs > cloudTs) {
+                                // Local offline edits are strictly newer: push local -> cloud
+                                cloudRepository.syncPlayerState(buildSnapshot(effectiveLocalTs))
                             }
                         }
                     }
                 }
             }
 
-            // Merge cloud high scores down AND push any higher local scores (e.g. from guest play) up once
+            // Merge cloud high scores down AND push any strictly higher local scores up once
             viewModelScope.launch {
                 cloudHighScoresState.collect { state ->
                     if (state is CloudUiState.Success) {
@@ -242,6 +254,153 @@ class PartyViewModel(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun hydrateFromCloudProfile(profile: UserCloudProfile, cloudTs: Long) {
+        val current = _uiState.value
+        val cloudLang = AppLanguage.fromCode(profile.language)
+        val cloudDiff = AiDifficulty.fromKey(profile.aiDifficulty)
+        val cloudPlayers = profile.playerCount.toInt().coerceIn(1, 4)
+        val cloudFormat = TournamentFormat.fromKey(profile.tournamentFormat)
+        val cloudWins = if (profile.sessionWins.isNotEmpty()) {
+            HighScoreStore.parseSessionWinsMap(profile.sessionWins, current.sessionWins)
+        } else {
+            current.sessionWins
+        }
+        val cloudNames = if (profile.customPlayerNames.isNotEmpty()) {
+            HighScoreStore.parseCustomNamesMap(profile.customPlayerNames, current.customPlayerNames)
+        } else {
+            current.customPlayerNames
+        }
+        val cloudSnake = if (profile.accessories.isNotEmpty()) {
+            HighScoreStore.parseSnakeStyles(profile.accessories, current.snakeStyles)
+        } else current.snakeStyles
+        val cloudSumo = if (profile.accessories.isNotEmpty()) {
+            HighScoreStore.parseSumoStyles(profile.accessories, current.sumoStyles)
+        } else current.sumoStyles
+        val cloudRace = if (profile.accessories.isNotEmpty()) {
+            HighScoreStore.parseRaceStyles(profile.accessories, current.raceStyles)
+        } else current.raceStyles
+        val cloudPaint = if (profile.accessories.isNotEmpty()) {
+            HighScoreStore.parsePaintStyles(profile.accessories, current.paintStyles)
+        } else current.paintStyles
+        val cloudHockey = if (profile.accessories.isNotEmpty()) {
+            HighScoreStore.parseHockeyStyles(profile.accessories, current.hockeyStyles)
+        } else current.hockeyStyles
+
+        val effectiveTs = maxOf(cloudTs, store.loadLocalStateUpdatedAtMs())
+        store.saveAllStateSnapshot(
+            playerCount = cloudPlayers,
+            tournamentFormat = cloudFormat,
+            aiDifficulty = cloudDiff,
+            languageCode = cloudLang.code,
+            darkTheme = profile.darkTheme,
+            soundEnabled = profile.soundEnabled,
+            tabletopMode = profile.tabletopMode,
+            sessionWins = cloudWins,
+            highScores = current.highScores,
+            customPlayerNames = cloudNames,
+            snakeStyles = cloudSnake,
+            sumoStyles = cloudSumo,
+            raceStyles = cloudRace,
+            paintStyles = cloudPaint,
+            hockeyStyles = cloudHockey,
+            updatedAtMs = effectiveTs,
+            commitSync = false
+        )
+        soundEngine.enabled = profile.soundEnabled
+
+        _uiState.update { state ->
+            state.copy(
+                language = cloudLang,
+                isDarkTheme = profile.darkTheme,
+                soundEnabled = profile.soundEnabled,
+                tabletopMode = profile.tabletopMode,
+                aiDifficulty = cloudDiff,
+                playerCount = cloudPlayers,
+                tournamentFormat = cloudFormat,
+                sessionWins = cloudWins,
+                customPlayerNames = cloudNames,
+                snakeStyles = cloudSnake,
+                sumoStyles = cloudSumo,
+                raceStyles = cloudRace,
+                paintStyles = cloudPaint,
+                hockeyStyles = cloudHockey
+            )
+        }
+    }
+
+    private fun buildSnapshot(clientUpdatedAtMs: Long): PlayerStateSnapshot {
+        val s = _uiState.value
+        return PlayerStateSnapshot(
+            displayName = userDisplayName.ifBlank { "Player" },
+            language = s.language.code,
+            darkTheme = s.isDarkTheme,
+            soundEnabled = s.soundEnabled,
+            tabletopMode = s.tabletopMode,
+            aiDifficulty = s.aiDifficulty.storageKey,
+            playerCount = s.playerCount,
+            tournamentFormat = s.tournamentFormat.storageKey,
+            sessionWins = HighScoreStore.exportSessionWinsMap(s.sessionWins),
+            customPlayerNames = HighScoreStore.exportCustomNamesMap(s.customPlayerNames),
+            accessories = HighScoreStore.exportAccessoriesMap(
+                s.snakeStyles,
+                s.sumoStyles,
+                s.raceStyles,
+                s.paintStyles,
+                s.hockeyStyles
+            ),
+            clientUpdatedAtMs = clientUpdatedAtMs
+        )
+    }
+
+    private fun markLocalStateChangedAndScheduleSync(debounceMs: Long = 350L) {
+        val ts = store.bumpLocalStateUpdatedAtMs()
+        if (currentUserId.isNotBlank() && cloudRepository != null) {
+            store.saveLastSyncedUid(currentUserId)
+            pendingCloudSyncJob?.cancel()
+            pendingCloudSyncJob = viewModelScope.launch {
+                if (debounceMs > 0L) delay(debounceMs)
+                val result = cloudRepository.syncPlayerState(buildSnapshot(ts))
+                if (result.getOrNull() == SyncOutcome.SKIPPED_CLOUD_NEWER) {
+                    Log.d("CloudSync", "Skipped pushing state because cloud snapshot is newer.")
+                }
+            }
+        }
+    }
+
+    /**
+     * Synchronously commits all local player data to SharedPreferences (called on ON_STOP / background).
+     * For signed-in users, also triggers an immediate non-debounced Firestore sync attempt.
+     */
+    fun flushLocalStateSync() {
+        val s = _uiState.value
+        store.saveAllStateSnapshot(
+            playerCount = s.playerCount,
+            tournamentFormat = s.tournamentFormat,
+            aiDifficulty = s.aiDifficulty,
+            languageCode = s.language.code,
+            darkTheme = s.isDarkTheme,
+            soundEnabled = s.soundEnabled,
+            tabletopMode = s.tabletopMode,
+            sessionWins = s.sessionWins,
+            highScores = s.highScores,
+            customPlayerNames = s.customPlayerNames,
+            snakeStyles = s.snakeStyles,
+            sumoStyles = s.sumoStyles,
+            raceStyles = s.raceStyles,
+            paintStyles = s.paintStyles,
+            hockeyStyles = s.hockeyStyles,
+            updatedAtMs = store.loadLocalStateUpdatedAtMs(),
+            commitSync = true
+        )
+        if (currentUserId.isNotBlank() && cloudRepository != null && pendingCloudSyncJob?.isActive == true) {
+            pendingCloudSyncJob?.cancel()
+            val ts = store.loadLocalStateUpdatedAtMs()
+            pendingCloudSyncJob = viewModelScope.launch {
+                cloudRepository.syncPlayerState(buildSnapshot(ts))
             }
         }
     }
@@ -290,33 +449,21 @@ class PartyViewModel(
         soundEngine.playTap()
         store.saveLanguageCode(language.code)
         _uiState.update { it.copy(language = language) }
-        cloudRepository?.let { repo ->
-            viewModelScope.launch {
-                repo.updatePreferences(language = language.code)
-            }
-        }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setDarkTheme(isDark: Boolean) {
         soundEngine.playTap()
         store.saveDarkTheme(isDark)
         _uiState.update { it.copy(isDarkTheme = isDark) }
-        cloudRepository?.let { repo ->
-            viewModelScope.launch {
-                repo.updatePreferences(darkTheme = isDark)
-            }
-        }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setAiDifficulty(difficulty: AiDifficulty) {
         soundEngine.playTap()
         store.saveAiDifficulty(difficulty)
         _uiState.update { it.copy(aiDifficulty = difficulty) }
-        cloudRepository?.let { repo ->
-            viewModelScope.launch {
-                repo.updatePreferences(aiDifficulty = difficulty.storageKey)
-            }
-        }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setCustomPlayerName(id: PlayerId, name: String) {
@@ -327,6 +474,7 @@ class PartyViewModel(
             updated[id] = cleaned.trim()
             state.copy(customPlayerNames = updated)
         }
+        markLocalStateChangedAndScheduleSync(debounceMs = 600L)
     }
 
     fun setSnakeColor(id: PlayerId, color: SnakeColorOption) {
@@ -346,6 +494,7 @@ class PartyViewModel(
             store.saveSnakeStyle(id, nextStyle)
             state.copy(snakeStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setSnakeAccessory(id: PlayerId, accessory: SnakeAccessory) {
@@ -358,6 +507,7 @@ class PartyViewModel(
             store.saveSnakeStyle(id, nextStyle)
             state.copy(snakeStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setSnakePattern(id: PlayerId, pattern: SnakePattern) {
@@ -370,6 +520,7 @@ class PartyViewModel(
             store.saveSnakeStyle(id, nextStyle)
             state.copy(snakeStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setSumoColor(id: PlayerId, color: SnakeColorOption) {
@@ -389,6 +540,7 @@ class PartyViewModel(
             store.saveSumoStyle(id, nextStyle)
             state.copy(sumoStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setSumoAccessory(id: PlayerId, accessory: SumoAccessory) {
@@ -401,6 +553,7 @@ class PartyViewModel(
             store.saveSumoStyle(id, nextStyle)
             state.copy(sumoStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setRaceColor(id: PlayerId, color: SnakeColorOption) {
@@ -420,6 +573,7 @@ class PartyViewModel(
             store.saveRaceStyle(id, nextStyle)
             state.copy(raceStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setRaceVehicle(id: PlayerId, vehicle: RaceVehicleType) {
@@ -432,6 +586,7 @@ class PartyViewModel(
             store.saveRaceStyle(id, nextStyle)
             state.copy(raceStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setPaintColor(id: PlayerId, color: SnakeColorOption) {
@@ -451,6 +606,7 @@ class PartyViewModel(
             store.savePaintStyle(id, nextStyle)
             state.copy(paintStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setPaintAccessory(id: PlayerId, accessory: PaintAccessory) {
@@ -463,6 +619,7 @@ class PartyViewModel(
             store.savePaintStyle(id, nextStyle)
             state.copy(paintStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setHockeyColor(id: PlayerId, color: SnakeColorOption) {
@@ -482,6 +639,7 @@ class PartyViewModel(
             store.saveHockeyStyle(id, nextStyle)
             state.copy(hockeyStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setHockeyAccessory(id: PlayerId, accessory: HockeyAccessory) {
@@ -494,16 +652,22 @@ class PartyViewModel(
             store.saveHockeyStyle(id, nextStyle)
             state.copy(hockeyStyles = updated)
         }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setPlayerCount(count: Int) {
         soundEngine.playTap()
-        _uiState.update { it.copy(playerCount = count.coerceIn(1, 4)) }
+        val clamped = count.coerceIn(1, 4)
+        store.savePlayerCount(clamped)
+        _uiState.update { it.copy(playerCount = clamped) }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun setTournamentFormat(format: TournamentFormat) {
         soundEngine.playTap()
+        store.saveTournamentFormat(format)
         _uiState.update { it.copy(tournamentFormat = format) }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun toggleSound() {
@@ -516,11 +680,7 @@ class PartyViewModel(
             soundEngine.playTap()
         }
         _uiState.update { it.copy(soundEnabled = next) }
-        cloudRepository?.let { repo ->
-            viewModelScope.launch {
-                repo.updatePreferences(soundEnabled = next)
-            }
-        }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun toggleTabletopMode() {
@@ -528,18 +688,15 @@ class PartyViewModel(
         val next = !_uiState.value.tabletopMode
         store.saveTabletopMode(next)
         _uiState.update { it.copy(tabletopMode = next) }
-        cloudRepository?.let { repo ->
-            viewModelScope.launch {
-                repo.updatePreferences(tabletopMode = next)
-            }
-        }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun resetSessionWins() {
         soundEngine.playTap()
-        _uiState.update {
-            it.copy(sessionWins = PlayerId.entries.associateWith { 0 })
-        }
+        val cleared = PlayerId.entries.associateWith { 0 }
+        store.saveSessionWins(cleared)
+        _uiState.update { it.copy(sessionWins = cleared) }
+        markLocalStateChangedAndScheduleSync()
     }
 
     fun startGame(gameType: GameType) {
@@ -628,6 +785,7 @@ class PartyViewModel(
             val winner = result.winners.first()
             updatedWins[winner] = (updatedWins[winner] ?: 0) + 1
         }
+        store.saveSessionWins(updatedWins)
 
         var isNewHigh = false
         val updatedHighs = state.highScores.toMutableMap()
@@ -691,6 +849,9 @@ class PartyViewModel(
             )
         }
 
+        // Persist updated wins and sync to Firestore immediately (skipped for guests)
+        markLocalStateChangedAndScheduleSync(debounceMs = 0L)
+
         // Sync high score and match history record to Firestore asynchronously (skipped for guests)
         val repo = cloudRepository ?: return
         val s = stringsFor(state.language)
@@ -745,6 +906,7 @@ class PartyViewModel(
     }
 
     override fun onCleared() {
+        flushLocalStateSync()
         super.onCleared()
         soundEngine.release()
     }
@@ -762,7 +924,12 @@ class PartyViewModel(
                     "APPLICATION_KEY missing from CreationExtras"
                 }
                 val repo = if (!userId.isNullOrBlank() && !databaseId.isNullOrBlank()) {
-                    CloudSyncRepository(FirebaseFirestore.getInstance(databaseId))
+                    try {
+                        CloudSyncRepository(FirebaseFirestore.getInstance(databaseId))
+                    } catch (e: Exception) {
+                        Log.w("CloudSync", "Firestore unavailable, continuing in local-only mode.", e)
+                        null
+                    }
                 } else {
                     null
                 }

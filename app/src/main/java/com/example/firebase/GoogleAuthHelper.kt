@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -96,10 +97,11 @@ private fun formatCredentialError(error: Exception, isArabic: Boolean): String =
         "Sign-in was interrupted. Please try again."
     }
 
-    is FirebaseNetworkException -> if (isArabic) {
-        "تعذر الاتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة."
+    is FirebaseNetworkException,
+    is IOException -> if (isArabic) {
+        "تعذر الاتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة، أو العب كضيف."
     } else {
-        "Network error. Please check your internet connection and try again."
+        "No internet connection. Check your network and try again, or play as guest."
     }
 
     is FirebaseAuthException -> if (isArabic) {
@@ -273,7 +275,7 @@ fun onGoogleSignInClicked(
  */
 fun signOutFromFirebase(
     context: Context,
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {}
 ) {
@@ -281,7 +283,7 @@ fun signOutFromFirebase(
     scope.launch {
         withContext(NonCancellable) {
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {

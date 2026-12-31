@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -29,6 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.HighScoreStore
@@ -119,11 +123,25 @@ private fun SplashShell(onEnter: () -> Unit) {
 
 @Composable
 private fun FirebaseAwareRoot() {
-    var activeUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val auth = remember {
+        runCatching { Firebase.auth }.getOrNull()
+    }
+    if (auth == null) {
+        key("guest_fallback") {
+            AuthenticatedAppShell(
+                user = null,
+                firebaseAvailable = false,
+                onRequestSignIn = {}
+            )
+        }
+        return
+    }
+
+    var activeUser by remember(auth) { mutableStateOf(auth.currentUser) }
     var guestMode by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        Firebase.auth.authStateFlow().collect { firebaseUser ->
+    LaunchedEffect(auth) {
+        auth.authStateFlow().collect { firebaseUser ->
             activeUser = firebaseUser
             if (firebaseUser != null) {
                 guestMode = false
@@ -217,8 +235,24 @@ private fun AuthenticatedAppShell(
             userPhotoUrl = user?.photoUrl?.toString().orEmpty()
         )
     )
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Guarantee all local player data is flushed synchronously whenever the app goes to background
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) {
+                viewModel.flushLocalStateSync()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val cloudProfileState by viewModel.cloudProfileState.collectAsStateWithLifecycle()
@@ -232,6 +266,7 @@ private fun AuthenticatedAppShell(
     }
 
     val performSignOut: () -> Unit = {
+        viewModel.flushLocalStateSync()
         viewModel.closeSettingsDialog()
         viewModel.closeCloudHistoryDialog()
         signOutFromFirebase(

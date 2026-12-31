@@ -128,7 +128,12 @@ data class RoundResult(
 enum class TournamentFormat(val totalRounds: Int, val storageKey: String) {
     SINGLE(1, "single"),
     BEST_OF_3(3, "bo3"),
-    BEST_OF_5(5, "bo5")
+    BEST_OF_5(5, "bo5");
+
+    companion object {
+        fun fromKey(key: String): TournamentFormat =
+            entries.firstOrNull { it.storageKey == key } ?: SINGLE
+    }
 }
 
 data class TournamentState(

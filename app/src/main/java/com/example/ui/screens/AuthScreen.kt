@@ -103,7 +103,9 @@ fun AuthScreen(
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
     val store = remember(context) { HighScoreStore(context.applicationContext) }
     val isArabic = language == AppLanguage.AR
 
@@ -126,14 +128,16 @@ fun AuthScreen(
     }
 
     // Silent auto sign-in attempt on startup (uses GetGoogleIdOption only)
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = handleSignedIn,
-            onUnauthenticated = {},
-            scope = scope
-        )
+    LaunchedEffect(credentialManager) {
+        if (credentialManager != null) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = handleSignedIn,
+                onUnauthenticated = {},
+                scope = scope
+            )
+        }
     }
 
     val infinite = rememberInfiniteTransition(label = "auth_anim")
@@ -400,10 +404,19 @@ fun AuthScreen(
                 Button(
                     onClick = {
                         errorMessage = null
+                        val cm = credentialManager
+                        if (cm == null) {
+                            errorMessage = if (isArabic) {
+                                "خدمة تسجيل الدخول عبر Google غير متوفرة على هذا الجهاز. يمكنك اللعب كضيف."
+                            } else {
+                                "Google Sign-In services are unavailable on this device. You can play as guest."
+                            }
+                            return@Button
+                        }
                         isLoading = true
                         onGoogleSignInClicked(
                             context = context,
-                            credentialManager = credentialManager,
+                            credentialManager = cm,
                             isArabic = isArabic,
                             onAuthSuccess = handleSignedIn,
                             onAuthError = { msg ->

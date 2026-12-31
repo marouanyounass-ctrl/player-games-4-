@@ -2,7 +2,7 @@
   "entities": {
     "UserCloudProfile": {
       "title": "UserCloudProfile",
-      "description": "Synced player preferences and lifetime arcade statistics scoped to the signed-in Google user.",
+      "description": "Synced player preferences, wins, accessories, player count, game mode, and lifetime arcade statistics scoped strictly to the signed-in Google user.",
       "type": "object",
       "properties": {
         "userId": {
@@ -34,6 +34,31 @@
           "type": "string",
           "enum": ["easy", "medium", "hard"],
           "description": "Preferred AI difficulty."
+        },
+        "playerCount": {
+          "type": "integer",
+          "description": "Last selected local player count (1-4)."
+        },
+        "tournamentFormat": {
+          "type": "string",
+          "enum": ["single", "bo3", "bo5"],
+          "description": "Last selected game mode (single round, 3-round, or 5-round tournament)."
+        },
+        "sessionWins": {
+          "type": "object",
+          "description": "Per-player wins map (keys p0..p3, non-negative integers)."
+        },
+        "customPlayerNames": {
+          "type": "object",
+          "description": "Custom display names per player slot (keys p0..p3, max 16 chars each)."
+        },
+        "accessories": {
+          "type": "object",
+          "description": "Map of customized player colors, patterns, vehicles, and accessories across all mini-games."
+        },
+        "clientUpdatedAtMs": {
+          "type": "integer",
+          "description": "Monotonic client epoch millisecond timestamp used to prevent older state from overwriting newer state."
         },
         "totalWins": {
           "type": "integer",
@@ -192,7 +217,7 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserCloudProfile" },
-      "description": "Private synced user profile, preferences, and aggregate arcade statistics."
+      "description": "Private synced user profile, preferences, wins, accessories, player count, game mode, and aggregate arcade statistics."
     },
     "/users/{userId}/highScores/{gameKey}": {
       "schema": { "$ref": "#/entities/CloudHighScore" },

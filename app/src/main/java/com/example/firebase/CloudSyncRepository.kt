@@ -39,11 +39,26 @@ class CloudSyncRepository(
     )
     private val allowedDifficulties = setOf("easy", "medium", "hard")
     private val allowedLanguages = setOf("ar", "en")
+    private val allowedFormats = setOf("single", "bo3", "bo5")
+    private val allowedPlayerSlots = setOf("p0", "p1", "p2", "p3")
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
     }
+
+    private fun sanitizeSessionWins(raw: Map<String, Long>): Map<String, Long> =
+        raw.filterKeys { it in allowedPlayerSlots }
+            .mapValues { (_, v) -> v.coerceIn(0L, 1_000_000L) }
+
+    private fun sanitizeCustomNames(raw: Map<String, String>): Map<String, String> =
+        raw.filterKeys { it in allowedPlayerSlots }
+            .mapValues { (_, v) -> v.trim().take(16) }
+
+    private fun sanitizeAccessories(raw: Map<String, String>): Map<String, String> =
+        raw.entries
+            .take(60)
+            .associate { (k, v) -> k.take(32) to v.take(32) }
 
     fun observeUserProfile(userId: String): Flow<UserCloudProfile?> = flow {
         require(userId.isNotBlank()) { "User ID must not be blank." }
@@ -129,108 +144,98 @@ class CloudSyncRepository(
         )
     }
 
-    suspend fun ensureUserProfile(
-        displayName: String,
-        language: String,
-        darkTheme: Boolean,
-        soundEnabled: Boolean,
-        tabletopMode: Boolean,
-        aiDifficulty: String
-    ): Result<Unit> {
+    /**
+     * Ensures the user profile exists and syncs the full local snapshot ONLY if
+     * the cloud document does not exist yet or is older than (or equal to) local state.
+     * Never overwrites newer cloud data with older local data.
+     */
+    suspend fun syncPlayerState(snapshot: PlayerStateSnapshot): Result<SyncOutcome> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
             val docRef = db.collection("users").document(uid)
             docPath = docRef.path
-            val existing = docRef.get().await()
-            if (!existing.exists()) {
-                val safeName = displayName.trim().ifEmpty { "Player" }.take(60)
-                val safeLang = if (language in allowedLanguages) language else "ar"
-                val safeDiff = if (aiDifficulty in allowedDifficulties) aiDifficulty else "medium"
-                val payload = mapOf(
-                    "userId" to uid,
-                    "displayName" to safeName,
-                    "language" to safeLang,
-                    "darkTheme" to darkTheme,
-                    "soundEnabled" to soundEnabled,
-                    "tabletopMode" to tabletopMode,
-                    "aiDifficulty" to safeDiff,
-                    "totalWins" to 0L,
-                    "totalTournamentsWon" to 0L,
-                    "totalMatchesPlayed" to 0L,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.set(payload).await()
-            } else {
-                val existingName = existing.getString("displayName").orEmpty().trim()
-                val incomingName = displayName.trim().take(60)
-                if ((existingName.isBlank() || existingName == "Player") &&
-                    incomingName.isNotBlank() && incomingName != "Player"
-                ) {
-                    docRef.update(
-                        mapOf(
-                            "displayName" to incomingName,
+
+            val safeName = snapshot.displayName.trim().ifEmpty { "Player" }.take(60)
+            val safeLang = if (snapshot.language in allowedLanguages) snapshot.language else "ar"
+            val safeDiff = if (snapshot.aiDifficulty in allowedDifficulties) snapshot.aiDifficulty else "medium"
+            val safePlayers = snapshot.playerCount.coerceIn(1, 4).toLong()
+            val safeFormat = if (snapshot.tournamentFormat in allowedFormats) snapshot.tournamentFormat else "single"
+            val safeWins = sanitizeSessionWins(snapshot.sessionWins)
+            val safeCustomNames = sanitizeCustomNames(snapshot.customPlayerNames)
+            val safeAccessories = sanitizeAccessories(snapshot.accessories)
+            val safeClientTs = snapshot.clientUpdatedAtMs.coerceIn(0L, 9_999_999_999_999L)
+
+            val outcome = db.runTransaction { tx ->
+                val existing = tx.get(docRef)
+                if (!existing.exists()) {
+                    val createPayload = mapOf(
+                        "userId" to uid,
+                        "displayName" to safeName,
+                        "language" to safeLang,
+                        "darkTheme" to snapshot.darkTheme,
+                        "soundEnabled" to snapshot.soundEnabled,
+                        "tabletopMode" to snapshot.tabletopMode,
+                        "aiDifficulty" to safeDiff,
+                        "playerCount" to safePlayers,
+                        "tournamentFormat" to safeFormat,
+                        "sessionWins" to safeWins,
+                        "customPlayerNames" to safeCustomNames,
+                        "accessories" to safeAccessories,
+                        "clientUpdatedAtMs" to safeClientTs,
+                        "totalWins" to 0L,
+                        "totalTournamentsWon" to 0L,
+                        "totalMatchesPlayed" to 0L,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    tx.set(docRef, createPayload)
+                    SyncOutcome.CREATED
+                } else {
+                    val cloudTs = existing.getLong("clientUpdatedAtMs") ?: 0L
+                    if (safeClientTs >= cloudTs) {
+                        val existingName = existing.getString("displayName").orEmpty().trim()
+                        val resolvedName = if (
+                            (existingName.isBlank() || existingName == "Player") &&
+                            safeName.isNotBlank() && safeName != "Player"
+                        ) safeName else existingName.ifBlank { safeName }
+
+                        val updates = mapOf(
+                            "displayName" to resolvedName.take(60),
+                            "language" to safeLang,
+                            "darkTheme" to snapshot.darkTheme,
+                            "soundEnabled" to snapshot.soundEnabled,
+                            "tabletopMode" to snapshot.tabletopMode,
+                            "aiDifficulty" to safeDiff,
+                            "playerCount" to safePlayers,
+                            "tournamentFormat" to safeFormat,
+                            "sessionWins" to safeWins,
+                            "customPlayerNames" to safeCustomNames,
+                            "accessories" to safeAccessories,
+                            "clientUpdatedAtMs" to safeClientTs,
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
-                    ).await()
+                        tx.update(docRef, updates)
+                        SyncOutcome.UPDATED
+                    } else {
+                        SyncOutcome.SKIPPED_CLOUD_NEWER
+                    }
                 }
-            }
-            Result.success(Unit)
+            }.await()
+
+            Result.success(outcome)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
+            handleFirestoreError(e, OperationType.WRITE, docPath)
             Result.failure(e)
         }
     }
 
-    suspend fun updatePreferences(
-        language: String? = null,
-        darkTheme: Boolean? = null,
-        soundEnabled: Boolean? = null,
-        tabletopMode: Boolean? = null,
-        aiDifficulty: String? = null,
-        displayName: String? = null
-    ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
-        return try {
-            val uid = requireUserId()
-            val docRef = db.collection("users").document(uid)
-            docPath = docRef.path
-            val updates = mutableMapOf<String, Any>(
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (language != null && language in allowedLanguages) {
-                updates["language"] = language
-            }
-            if (darkTheme != null) {
-                updates["darkTheme"] = darkTheme
-            }
-            if (soundEnabled != null) {
-                updates["soundEnabled"] = soundEnabled
-            }
-            if (tabletopMode != null) {
-                updates["tabletopMode"] = tabletopMode
-            }
-            if (aiDifficulty != null && aiDifficulty in allowedDifficulties) {
-                updates["aiDifficulty"] = aiDifficulty
-            }
-            if (displayName != null && displayName.trim().isNotEmpty()) {
-                updates["displayName"] = displayName.trim().take(60)
-            }
-            if (updates.size > 1) {
-                docRef.update(updates).await()
-            }
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
-            Result.failure(e)
-        }
-    }
-
+    /**
+     * Atomically creates or upgrades a high score ONLY if the new score is strictly higher
+     * than what is currently stored in Firestore.
+     */
     suspend fun syncHighScoreIfBetter(
         gameKey: String,
         score: Long,
@@ -246,29 +251,32 @@ class CloudSyncRepository(
                 .collection("highScores").document(gameKey)
             docPath = docRef.path
 
-            val existing = docRef.get().await()
-            if (!existing.exists()) {
-                val payload = mapOf(
-                    "userId" to uid,
-                    "gameKey" to gameKey,
-                    "score" to safeScore,
-                    "difficulty" to safeDiff,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                docRef.set(payload).await()
-            } else {
-                val currentBest = existing.getLong("score") ?: 0L
-                if (safeScore > currentBest) {
-                    docRef.update(
-                        mapOf(
-                            "score" to safeScore,
-                            "difficulty" to safeDiff,
-                            "updatedAt" to FieldValue.serverTimestamp()
+            db.runTransaction { tx ->
+                val existing = tx.get(docRef)
+                if (!existing.exists()) {
+                    val payload = mapOf(
+                        "userId" to uid,
+                        "gameKey" to gameKey,
+                        "score" to safeScore,
+                        "difficulty" to safeDiff,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    tx.set(docRef, payload)
+                } else {
+                    val currentBest = existing.getLong("score") ?: 0L
+                    if (safeScore > currentBest) {
+                        tx.update(
+                            docRef,
+                            mapOf(
+                                "score" to safeScore,
+                                "difficulty" to safeDiff,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
                         )
-                    ).await()
+                    }
                 }
-            }
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

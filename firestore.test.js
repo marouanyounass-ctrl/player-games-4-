@@ -58,6 +58,12 @@ test("Unauthenticated users cannot read or write any user collection", async () 
       soundEnabled: true,
       tabletopMode: true,
       aiDifficulty: "medium",
+      playerCount: 2,
+      tournamentFormat: "single",
+      sessionWins: { p0: 0, p1: 0, p2: 0, p3: 0 },
+      customPlayerNames: { p0: "", p1: "", p2: "", p3: "" },
+      accessories: { snake_color_0: "red" },
+      clientUpdatedAtMs: 1000,
       totalWins: 0,
       totalTournamentsWon: 0,
       totalMatchesPlayed: 0,
@@ -73,11 +79,11 @@ test("Unauthenticated users cannot read or write any user collection", async () 
   );
 });
 
-test("User profile: owner create, partial update, shadow field denial, immutable createdAt", async () => {
+test("User profile: full sync create/update, monotonic clientUpdatedAtMs, validation & shadow field denial", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const created = pastDate(10000);
 
-  // Valid create matching Kotlin CloudSyncRepository.ensureUserProfile()
+  // Valid create matching Kotlin CloudSyncRepository.syncPlayerState()
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).set({
       userId: ALICE_UID,
@@ -87,6 +93,17 @@ test("User profile: owner create, partial update, shadow field denial, immutable
       soundEnabled: true,
       tabletopMode: false,
       aiDifficulty: "medium",
+      playerCount: 3,
+      tournamentFormat: "bo3",
+      sessionWins: { p0: 2, p1: 1, p2: 0, p3: 0 },
+      customPlayerNames: { p0: "Ali", p1: "Mona", p2: "", p3: "" },
+      accessories: {
+        snake_color_0: "purple",
+        snake_acc_0: "crown",
+        race_veh_1: "superbike",
+        hockey_acc_0: "visor",
+      },
+      clientUpdatedAtMs: 2000,
       totalWins: 0,
       totalTournamentsWon: 0,
       totalMatchesPlayed: 0,
@@ -95,12 +112,63 @@ test("User profile: owner create, partial update, shadow field denial, immutable
     })
   );
 
-  // Valid partial update matching Kotlin updatePreferences()
+  // Newer clientUpdatedAtMs update succeeds
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       language: "ar",
       darkTheme: false,
+      playerCount: 4,
+      tournamentFormat: "bo5",
+      sessionWins: { p0: 5, p1: 2, p2: 1, p3: 0 },
+      accessories: { snake_color_0: "orange" },
+      clientUpdatedAtMs: 3000,
       updatedAt: pastDate(1000),
+    })
+  );
+
+  // Older clientUpdatedAtMs update MUST fail (never overwrite newer data with older data)
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      language: "en",
+      playerCount: 1,
+      clientUpdatedAtMs: 1500,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Invalid tournamentFormat MUST fail
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      tournamentFormat: "bo9",
+      clientUpdatedAtMs: 4000,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Invalid playerCount MUST fail
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      playerCount: 6,
+      clientUpdatedAtMs: 4000,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Invalid sessionWins slot MUST fail
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      sessionWins: { p0: 1, p9: 99 },
+      clientUpdatedAtMs: 4000,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Counter-only update (recordMatch) preserves clientUpdatedAtMs and succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      totalMatchesPlayed: 1,
+      totalWins: 1,
+      updatedAt: pastDate(400),
     })
   );
 
@@ -153,6 +221,10 @@ test("Cross-user isolation: Alice cannot read or write Bob's profile, scores, or
       soundEnabled: true,
       tabletopMode: true,
       aiDifficulty: "easy",
+      playerCount: 2,
+      tournamentFormat: "single",
+      sessionWins: { p0: 2, p1: 0, p2: 0, p3: 0 },
+      clientUpdatedAtMs: 5000,
       totalWins: 2,
       totalTournamentsWon: 0,
       totalMatchesPlayed: 4,
@@ -219,10 +291,8 @@ test("High scores: monotonic improvement succeeds, score downgrade and invalid g
     .doc(ALICE_UID)
     .collection("highScores");
 
-  // Empty subcollection list query succeeds
   await assertSucceeds(scoresRef.get());
 
-  // Create valid high score (NO @DocumentId `id` field)
   await assertSucceeds(
     scoresRef.doc("snake").set({
       userId: ALICE_UID,
@@ -234,7 +304,6 @@ test("High scores: monotonic improvement succeeds, score downgrade and invalid g
     })
   );
 
-  // Higher score update succeeds
   await assertSucceeds(
     scoresRef.doc("snake").update({
       score: 40,
@@ -243,7 +312,6 @@ test("High scores: monotonic improvement succeeds, score downgrade and invalid g
     })
   );
 
-  // Lower score update is rejected
   await assertFails(
     scoresRef.doc("snake").update({
       score: 10,
@@ -252,7 +320,6 @@ test("High scores: monotonic improvement succeeds, score downgrade and invalid g
     })
   );
 
-  // Unknown gameKey rejected
   await assertFails(
     scoresRef.doc("invalid_game").set({
       userId: ALICE_UID,
@@ -264,7 +331,6 @@ test("High scores: monotonic improvement succeeds, score downgrade and invalid g
     })
   );
 
-  // Extra @DocumentId `id` field rejected
   await assertFails(
     scoresRef.doc("sumo").set({
       id: "sumo",
@@ -299,17 +365,14 @@ test("Match history: owner create & query succeed; updates are forbidden", async
     })
   );
 
-  // Matches Kotlin repository query: orderBy("createdAt", DESCENDING).limit(25)
   await assertSucceeds(
     historyRef.orderBy("createdAt", "desc").limit(25).get()
   );
 
-  // Immutable ledger: update must fail
   await assertFails(
     historyRef.doc("match_01").update({ winnerLabel: "Tampered" })
   );
 
-  // Invalid totalRounds must fail
   await assertFails(
     historyRef.doc("match_02").set({
       userId: ALICE_UID,
@@ -324,6 +387,5 @@ test("Match history: owner create & query succeed; updates are forbidden", async
     })
   );
 
-  // Owner can delete own match history entry
   await assertSucceeds(historyRef.doc("match_01").delete());
 });
