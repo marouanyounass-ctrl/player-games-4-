@@ -1,11 +1,20 @@
 package com.example.ui
 
 import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.audio.MusicPlayerEngine
 import com.example.audio.MusicTrackId
 import com.example.audio.SoundEngine
 import com.example.data.HighScoreStore
+import com.example.firebase.CloudHighScore
+import com.example.firebase.CloudSyncRepository
+import com.example.firebase.CloudUiState
+import com.example.firebase.MatchRecord
+import com.example.firebase.UserCloudProfile
 import com.example.model.AiDifficulty
 import com.example.model.AppLanguage
 import com.example.model.AppScreen
@@ -27,12 +36,26 @@ import com.example.model.SumoAccessory
 import com.example.model.SumoStyle
 import com.example.model.TournamentFormat
 import com.example.model.TournamentState
+import com.example.model.stringsFor
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-class PartyViewModel(application: Application) : AndroidViewModel(application) {
+class PartyViewModel(
+    application: Application,
+    private val cloudRepository: CloudSyncRepository,
+    private val currentUserId: String,
+    private val userDisplayName: String
+) : ViewModel() {
     private val store = HighScoreStore(application)
     val soundEngine = SoundEngine(enabled = store.loadSoundEnabled())
 
@@ -61,15 +84,107 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
     )
     val uiState: StateFlow<PartyUiState> = _uiState.asStateFlow()
 
+    val cloudProfileState: StateFlow<CloudUiState<UserCloudProfile?>> =
+        cloudRepository.observeUserProfile(currentUserId)
+            .map<UserCloudProfile?, CloudUiState<UserCloudProfile?>> { CloudUiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                emit(CloudUiState.Error(rootError.message ?: "Failed to load cloud profile"))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = CloudUiState.Loading
+            )
+
+    val cloudHighScoresState: StateFlow<CloudUiState<List<CloudHighScore>>> =
+        cloudRepository.observeHighScores(currentUserId)
+            .map<List<CloudHighScore>, CloudUiState<List<CloudHighScore>>> { CloudUiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                emit(CloudUiState.Error(rootError.message ?: "Failed to load high scores"))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = CloudUiState.Loading
+            )
+
+    val matchHistoryState: StateFlow<CloudUiState<List<MatchRecord>>> =
+        cloudRepository.observeMatchHistory(currentUserId)
+            .map<List<MatchRecord>, CloudUiState<List<MatchRecord>>> { CloudUiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                emit(CloudUiState.Error(rootError.message ?: "Failed to load match history"))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = CloudUiState.Loading
+            )
+
     val musicEngine = MusicPlayerEngine(application) { track ->
         _uiState.update { it.copy(currentTrack = track) }
     }
 
     init {
-        // Sync persisted volume and start original sequential music (1 -> 2 -> 3 -> 1) automatically
         _uiState.update { it.copy(musicVolume = musicEngine.volume) }
         musicEngine.play()
-        _uiState.update { it.copy(musicPlaying = musicEngine.isPlaying, currentTrack = musicEngine.currentTrack) }
+        _uiState.update {
+            it.copy(
+                musicPlaying = musicEngine.isPlaying,
+                currentTrack = musicEngine.currentTrack
+            )
+        }
+
+        // Ensure cloud profile exists & merge any cloud high scores into local UI
+        viewModelScope.launch {
+            val s = _uiState.value
+            cloudRepository.ensureUserProfile(
+                displayName = userDisplayName,
+                language = s.language.code,
+                darkTheme = s.isDarkTheme,
+                soundEnabled = s.soundEnabled,
+                tabletopMode = s.tabletopMode,
+                aiDifficulty = s.aiDifficulty.storageKey
+            )
+        }
+
+        viewModelScope.launch {
+            cloudHighScoresState.collect { state ->
+                if (state is CloudUiState.Success) {
+                    _uiState.update { current ->
+                        val merged = current.highScores.toMutableMap()
+                        var changed = false
+                        state.data.forEach { cloudEntry ->
+                            val gameType = GameType.entries.firstOrNull {
+                                it.storageKey == cloudEntry.gameKey
+                            } ?: return@forEach
+                            val cloudInt = cloudEntry.score.toInt()
+                            val localBest = merged[gameType] ?: 0
+                            if (cloudInt > localBest) {
+                                merged[gameType] = cloudInt
+                                store.saveHighScoreIfBetter(gameType, cloudInt)
+                                changed = true
+                            }
+                        }
+                        if (changed) current.copy(highScores = merged) else current
+                    }
+                }
+            }
+        }
     }
 
     fun enterMenuFromWelcome() {
@@ -95,22 +210,47 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showAccessoriesDialog = false) }
     }
 
+    fun openCloudHistoryDialog() {
+        soundEngine.playTap()
+        _uiState.update { it.copy(showCloudHistoryDialog = true) }
+    }
+
+    fun closeCloudHistoryDialog() {
+        _uiState.update { it.copy(showCloudHistoryDialog = false) }
+    }
+
+    fun deleteMatchRecord(matchId: String) {
+        soundEngine.playTap()
+        viewModelScope.launch {
+            cloudRepository.deleteMatchRecord(matchId)
+        }
+    }
+
     fun setLanguage(language: AppLanguage) {
         soundEngine.playTap()
         store.saveLanguageCode(language.code)
         _uiState.update { it.copy(language = language) }
+        viewModelScope.launch {
+            cloudRepository.updatePreferences(language = language.code)
+        }
     }
 
     fun setDarkTheme(isDark: Boolean) {
         soundEngine.playTap()
         store.saveDarkTheme(isDark)
         _uiState.update { it.copy(isDarkTheme = isDark) }
+        viewModelScope.launch {
+            cloudRepository.updatePreferences(darkTheme = isDark)
+        }
     }
 
     fun setAiDifficulty(difficulty: AiDifficulty) {
         soundEngine.playTap()
         store.saveAiDifficulty(difficulty)
         _uiState.update { it.copy(aiDifficulty = difficulty) }
+        viewModelScope.launch {
+            cloudRepository.updatePreferences(aiDifficulty = difficulty.storageKey)
+        }
     }
 
     fun setCustomPlayerName(id: PlayerId, name: String) {
@@ -130,7 +270,6 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
             val currentStyle = updated[id] ?: SnakeStyle(color, SnakeAccessory.NONE)
             val prevOwner = updated.entries.firstOrNull { it.key != id && it.value.color == color }?.key
             if (prevOwner != null) {
-                // Swap colors cleanly so two players never end up with identical snakes
                 val prevStyle = updated[prevOwner]!!
                 val swappedPrev = prevStyle.copy(color = currentStyle.color)
                 updated[prevOwner] = swappedPrev
@@ -350,6 +489,9 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
             soundEngine.playTap()
         }
         _uiState.update { it.copy(soundEnabled = next) }
+        viewModelScope.launch {
+            cloudRepository.updatePreferences(soundEnabled = next)
+        }
     }
 
     fun toggleTabletopMode() {
@@ -357,6 +499,9 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
         val next = !_uiState.value.tabletopMode
         store.saveTabletopMode(next)
         _uiState.update { it.copy(tabletopMode = next) }
+        viewModelScope.launch {
+            cloudRepository.updatePreferences(tabletopMode = next)
+        }
     }
 
     fun resetSessionWins() {
@@ -367,7 +512,6 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startGame(gameType: GameType) {
-        // Stop game SFX only; sequential background music continues smoothly
         soundEngine.stopAll()
         soundEngine.playTap()
         roundCounter++
@@ -432,7 +576,6 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun goHome() {
-        // Stop any active game SFX immediately while keeping background music running
         soundEngine.stopAll()
         soundEngine.playTap()
         _uiState.update {
@@ -457,11 +600,12 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
 
         var isNewHigh = false
         val updatedHighs = state.highScores.toMutableMap()
+        var soloHumanScore = 0
         if (state.playerCount == 1) {
-            val humanScore = result.entries.firstOrNull { !it.isBot }?.score ?: 0
-            if (humanScore > 0 && store.saveHighScoreIfBetter(result.gameType, humanScore)) {
+            soloHumanScore = result.entries.firstOrNull { !it.isBot }?.score ?: 0
+            if (soloHumanScore > 0 && store.saveHighScoreIfBetter(result.gameType, soloHumanScore)) {
                 isNewHigh = true
-                updatedHighs[result.gameType] = humanScore
+                updatedHighs[result.gameType] = soloHumanScore
             }
         }
 
@@ -472,7 +616,6 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
                 val nextScores = t.scores.toMutableMap()
                 val nextRoundWins = t.roundWins.toMutableMap()
                 val count = result.entries.size
-                // Award cumulative tournament points per round finish position
                 result.entries.forEachIndexed { idx, entry ->
                     val pts = when {
                         entry.isWinner && result.winners.size > 1 -> 2
@@ -516,11 +659,84 @@ class PartyViewModel(application: Application) : AndroidViewModel(application) {
                 lastResult = result.copy(newHighScore = isNewHigh)
             )
         }
+
+        // Sync high score and match history record to Firestore asynchronously
+        val s = stringsFor(state.language)
+        viewModelScope.launch {
+            if (state.playerCount == 1 && soloHumanScore > 0) {
+                cloudRepository.syncHighScoreIfBetter(
+                    gameKey = result.gameType.storageKey,
+                    score = soloHumanScore.toLong(),
+                    difficulty = state.aiDifficulty.storageKey
+                )
+            }
+
+            if (updatedTournament == null || !updatedTournament.isTournament) {
+                val winnerLabel = when (result.winners.size) {
+                    1 -> s.playerDisplayName(result.winners.first(), state.customPlayerNames)
+                    else -> s.drawTitle
+                }
+                val topScore = result.entries.maxOfOrNull { it.score }?.toLong() ?: 0L
+                val wonBySolo = state.playerCount == 1 &&
+                    result.winners.size == 1 &&
+                    result.entries.firstOrNull { !it.isBot }?.id == result.winners.first()
+                cloudRepository.recordMatch(
+                    gameKey = result.gameType.storageKey,
+                    playerCount = state.playerCount,
+                    tournamentMatch = false,
+                    totalRounds = 1,
+                    winnerLabel = winnerLabel,
+                    topScore = topScore,
+                    aiDifficulty = state.aiDifficulty.storageKey,
+                    incrementWins = if (state.playerCount == 1) wonBySolo else result.winners.size == 1,
+                    incrementTournamentWins = false
+                )
+            } else if (updatedTournament.isComplete) {
+                val champLabel = when (updatedTournament.champions.size) {
+                    1 -> s.playerDisplayName(updatedTournament.champions.first(), state.customPlayerNames)
+                    else -> s.tournamentDrawTitle
+                }
+                val topPts = updatedTournament.scores.values.maxOrNull()?.toLong() ?: 0L
+                cloudRepository.recordMatch(
+                    gameKey = "tournament",
+                    playerCount = state.playerCount,
+                    tournamentMatch = true,
+                    totalRounds = updatedTournament.format.totalRounds,
+                    winnerLabel = champLabel,
+                    topScore = topPts,
+                    aiDifficulty = state.aiDifficulty.storageKey,
+                    incrementWins = true,
+                    incrementTournamentWins = updatedTournament.champions.size == 1
+                )
+            }
+        }
     }
 
     override fun onCleared() {
         super.onCleared()
         soundEngine.release()
         musicEngine.release()
+    }
+
+    companion object {
+        fun factory(
+            databaseId: String,
+            userId: String,
+            userDisplayName: String
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val db = FirebaseFirestore.getInstance(databaseId)
+                val repo = CloudSyncRepository(db)
+                PartyViewModel(
+                    application = app,
+                    cloudRepository = repo,
+                    currentUserId = userId,
+                    userDisplayName = userDisplayName
+                )
+            }
+        }
     }
 }

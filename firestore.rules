@@ -1,0 +1,246 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidLanguage(lang) {
+      return lang in ['ar', 'en'];
+    }
+
+    function isValidDifficulty(diff) {
+      return diff in ['easy', 'medium', 'hard'];
+    }
+
+    function isValidGameKey(key) {
+      return key in [
+        'snake',
+        'sumo',
+        'territory_paint',
+        'tap_race',
+        'table_hockey',
+        'chicken_steal'
+      ];
+    }
+
+    function isValidMatchGameKey(key) {
+      return isValidGameKey(key) || key == 'tournament';
+    }
+
+    // --- Schema Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             isValidLanguage(data.language) &&
+             data.darkTheme is bool &&
+             data.soundEnabled is bool &&
+             data.tabletopMode is bool &&
+             isValidDifficulty(data.aiDifficulty) &&
+             data.totalWins is int && data.totalWins >= 0 && data.totalWins <= 10000000 &&
+             data.totalTournamentsWon is int && data.totalTournamentsWon >= 0 && data.totalTournamentsWon <= 10000000 &&
+             data.totalMatchesPlayed is int && data.totalMatchesPlayed >= 0 && data.totalMatchesPlayed <= 10000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHighScore(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidGameKey(data.gameKey) &&
+             data.score is int && data.score >= 0 && data.score <= 1000000 &&
+             isValidDifficulty(data.difficulty) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMatchRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidMatchGameKey(data.gameKey) &&
+             data.playerCount is int && data.playerCount >= 1 && data.playerCount <= 4 &&
+             data.tournamentMatch is bool &&
+             data.totalRounds is int && data.totalRounds in [1, 3, 5] &&
+             data.winnerLabel is string && data.winnerLabel.size() >= 1 && data.winnerLabel.size() <= 40 &&
+             data.topScore is int && data.topScore >= 0 && data.topScore <= 1000000 &&
+             isValidDifficulty(data.aiDifficulty) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- Collection Rules ---
+
+    // Private synced user profile, settings, and cumulative stats
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId',
+                         'displayName',
+                         'language',
+                         'darkTheme',
+                         'soundEnabled',
+                         'tabletopMode',
+                         'aiDifficulty',
+                         'totalWins',
+                         'totalTournamentsWon',
+                         'totalMatchesPlayed',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'displayName',
+                         'language',
+                         'darkTheme',
+                         'soundEnabled',
+                         'tabletopMode',
+                         'aiDifficulty',
+                         'totalWins',
+                         'totalTournamentsWon',
+                         'totalMatchesPlayed',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName',
+                         'language',
+                         'darkTheme',
+                         'soundEnabled',
+                         'tabletopMode',
+                         'aiDifficulty',
+                         'totalWins',
+                         'totalTournamentsWon',
+                         'totalMatchesPlayed',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Per-game solo high scores subcollection
+      match /highScores/{gameKey} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidGameKey(gameKey);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidGameKey(gameKey) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().gameKey == gameKey &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'gameKey',
+                           'score',
+                           'difficulty',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'gameKey',
+                           'score',
+                           'difficulty',
+                           'createdAt',
+                           'updatedAt'
+                         ]) &&
+                         isValidHighScore(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidHighScore(incoming()) &&
+                         isValidId(userId) &&
+                         isValidGameKey(gameKey) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().gameKey == existing().gameKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().score >= existing().score &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'score',
+                           'difficulty',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidGameKey(gameKey);
+      }
+
+      // Immutable match and tournament history subcollection
+      match /matchHistory/{matchId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(matchId);
+        allow list: if isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(matchId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId',
+                           'gameKey',
+                           'playerCount',
+                           'tournamentMatch',
+                           'totalRounds',
+                           'winnerLabel',
+                           'topScore',
+                           'aiDifficulty',
+                           'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId',
+                           'gameKey',
+                           'playerCount',
+                           'tournamentMatch',
+                           'totalRounds',
+                           'winnerLabel',
+                           'topScore',
+                           'aiDifficulty',
+                           'createdAt'
+                         ]) &&
+                         isValidMatchRecord(incoming());
+
+        // Match history records are immutable once saved
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(matchId);
+      }
+    }
+  }
+}

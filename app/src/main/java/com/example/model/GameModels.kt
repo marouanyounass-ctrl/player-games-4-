@@ -334,6 +334,7 @@ data class PartyUiState(
     val showMusicDialog: Boolean = false,
     val showSettingsDialog: Boolean = false,
     val showAccessoriesDialog: Boolean = false,
+    val showCloudHistoryDialog: Boolean = false,
     val sessionWins: Map<PlayerId, Int> = PlayerId.entries.associateWith { 0 },
     val highScores: Map<GameType, Int> = GameType.entries.associateWith { 0 },
     val tournamentFormat: TournamentFormat = TournamentFormat.SINGLE,

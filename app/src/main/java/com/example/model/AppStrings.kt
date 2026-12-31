@@ -109,7 +109,27 @@ data class UiStrings(
     val powerUpSpeed: String,
     val powerUpBonus: String,
     val powerUpShield: String,
-    val powerUpHint: String
+    val powerUpHint: String,
+    val signInWithGoogle: String,
+    val authSubtitle: String,
+    val authSigningIn: String,
+    val authCloudPerkScores: String,
+    val authCloudPerkHistory: String,
+    val authCloudPerkPrefs: String,
+    val accountSectionTitle: String,
+    val cloudSyncedLabel: String,
+    val signOutLabel: String,
+    val cloudHistoryTitle: String,
+    val cdCloudHistory: String,
+    val cloudStatsMatches: String,
+    val cloudStatsWins: String,
+    val cloudStatsCups: String,
+    val cloudHighScoresTitle: String,
+    val cloudRecentMatchesTitle: String,
+    val cloudEmptyHistory: String,
+    val cloudLoading: String,
+    val cloudTournamentBadge: String,
+    val cdDeleteMatch: String
 ) {
     fun trackTitle(track: MusicTrackId): String =
         if (lang == AppLanguage.AR) track.titleAr else track.titleEn
@@ -286,7 +306,27 @@ val ArabicStrings = UiStrings(
     powerUpSpeed = "سرعة!",
     powerUpBonus = "نقاط!",
     powerUpShield = "حماية!",
-    powerUpHint = "⚡ سرعة  •  ★ نقاط  •  🛡 حماية"
+    powerUpHint = "⚡ سرعة  •  ★ نقاط  •  🛡 حماية",
+    signInWithGoogle = "تسجيل الدخول عبر Google",
+    authSubtitle = "سجّل الدخول لمزامنة أعلى النتائج وسجل المباريات وتفضيلاتك عبر السحابة.",
+    authSigningIn = "جارٍ تسجيل الدخول...",
+    authCloudPerkScores = "حفظ أعلى النتائج سحابياً",
+    authCloudPerkHistory = "سجل المباريات والبطولات",
+    authCloudPerkPrefs = "مزامنة اللغة والمظهر",
+    accountSectionTitle = "حساب Google والمزامنة",
+    cloudSyncedLabel = "متصل بالسحابة",
+    signOutLabel = "تسجيل الخروج",
+    cloudHistoryTitle = "الملف السحابي والسجل",
+    cdCloudHistory = "فتح الملف السحابي وسجل المباريات",
+    cloudStatsMatches = "المباريات",
+    cloudStatsWins = "الانتصارات",
+    cloudStatsCups = "البطولات",
+    cloudHighScoresTitle = "أعلى النتائج السحابية",
+    cloudRecentMatchesTitle = "آخر المباريات",
+    cloudEmptyHistory = "لا توجد مباريات محفوظة بعد. ابدأ اللعب الآن!",
+    cloudLoading = "جارٍ التحميل من السحابة...",
+    cloudTournamentBadge = "بطولة",
+    cdDeleteMatch = "حذف السجل"
 )
 
 val EnglishStrings = UiStrings(
@@ -449,7 +489,27 @@ val EnglishStrings = UiStrings(
     powerUpSpeed = "SPEED!",
     powerUpBonus = "BONUS!",
     powerUpShield = "SHIELD!",
-    powerUpHint = "⚡ Speed  •  ★ Bonus  •  🛡 Shield"
+    powerUpHint = "⚡ Speed  •  ★ Bonus  •  🛡 Shield",
+    signInWithGoogle = "Sign in with Google",
+    authSubtitle = "Sign in to sync your high scores, match history, and preferences to the cloud.",
+    authSigningIn = "Signing in...",
+    authCloudPerkScores = "Cloud-saved high scores",
+    authCloudPerkHistory = "Match & tournament history",
+    authCloudPerkPrefs = "Synced theme & language",
+    accountSectionTitle = "Google Account & Sync",
+    cloudSyncedLabel = "Cloud Synced",
+    signOutLabel = "Sign Out",
+    cloudHistoryTitle = "Cloud Profile & History",
+    cdCloudHistory = "Open cloud profile and match history",
+    cloudStatsMatches = "Matches",
+    cloudStatsWins = "Wins",
+    cloudStatsCups = "Cups",
+    cloudHighScoresTitle = "Cloud High Scores",
+    cloudRecentMatchesTitle = "Recent Matches",
+    cloudEmptyHistory = "No matches recorded yet. Jump into a game!",
+    cloudLoading = "Loading from cloud...",
+    cloudTournamentBadge = "Tournament",
+    cdDeleteMatch = "Delete record"
 )
 
 fun stringsFor(language: AppLanguage): UiStrings =

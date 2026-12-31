@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -85,8 +86,10 @@ fun MainMenuScreen(
     onToggleTabletop: () -> Unit,
     onOpenMusic: () -> Unit,
     onOpenAccessories: () -> Unit,
+    onOpenCloudHistory: () -> Unit,
     onOpenSettings: () -> Unit,
-    onResetWins: () -> Unit
+    onResetWins: () -> Unit,
+    cloudUserLabel: String? = null
 ) {
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
@@ -224,6 +227,55 @@ fun MainMenuScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Cloud Sync & Match History Strip
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cs.surface,
+                    border = BorderStroke(1.dp, Color(0xFF00E676).copy(alpha = 0.48f)),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenCloudHistory() }
+                        .testTag("menu_cloud_history_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDone,
+                                contentDescription = s.cdCloudHistory,
+                                tint = Color(0xFF00E676),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = cloudUserLabel?.ifBlank { null } ?: s.cloudHistoryTitle,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = s.cloudSyncedLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF00E676),
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
 

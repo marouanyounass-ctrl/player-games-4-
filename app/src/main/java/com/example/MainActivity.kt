@@ -5,16 +5,26 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.HighScoreStore
+import com.example.firebase.authStateFlow
+import com.example.firebase.signOutFromFirebase
 import com.example.model.AppLanguage
 import com.example.model.AppScreen
 import com.example.model.GameType
@@ -24,6 +34,7 @@ import com.example.model.LocalTournamentState
 import com.example.model.stringsFor
 import com.example.ui.PartyViewModel
 import com.example.ui.components.AccessoriesDialog
+import com.example.ui.components.CloudHistoryDialog
 import com.example.ui.components.MusicPlayerDialog
 import com.example.ui.components.RoundResultOverlay
 import com.example.ui.components.SettingsDialog
@@ -33,222 +44,312 @@ import com.example.ui.games.SumoBumperScreen
 import com.example.ui.games.TableHockeyScreen
 import com.example.ui.games.TapRaceScreen
 import com.example.ui.games.TerritoryPaintScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.PartyBattleTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: PartyViewModel by viewModels()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val layoutDir = if (uiState.language == AppLanguage.EN) {
-                LayoutDirection.Ltr
+            val currentUser by Firebase.auth.authStateFlow()
+                .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+            val user = currentUser
+            if (user == null) {
+                UnauthenticatedShell()
             } else {
-                LayoutDirection.Rtl
+                key(user.uid) {
+                    AuthenticatedAppShell(user = user)
+                }
             }
+        }
+    }
+}
 
-            PartyBattleTheme(darkTheme = uiState.isDarkTheme) {
-                CompositionLocalProvider(
-                    LocalStrings provides stringsFor(uiState.language),
-                    LocalPlayerNames provides uiState.customPlayerNames,
-                    LocalTournamentState provides uiState.tournamentState,
-                    LocalLayoutDirection provides layoutDir
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        when (val screen = uiState.screen) {
-                            is AppScreen.Welcome -> {
-                                WelcomeScreen(onEnter = viewModel::enterMenuFromWelcome)
-                            }
+@Composable
+private fun UnauthenticatedShell() {
+    val context = LocalContext.current
+    val store = remember(context) { HighScoreStore(context.applicationContext) }
+    var language by remember { mutableStateOf(AppLanguage.fromCode(store.loadLanguageCode())) }
+    val isDarkTheme = remember { store.loadDarkTheme() }
+    val layoutDir = if (language == AppLanguage.EN) LayoutDirection.Ltr else LayoutDirection.Rtl
 
-                            is AppScreen.Menu -> {
-                                MainMenuScreen(
-                                    uiState = uiState,
-                                    onSelectPlayerCount = viewModel::setPlayerCount,
-                                    onSelectAiDifficulty = viewModel::setAiDifficulty,
-                                    onSelectTournamentFormat = viewModel::setTournamentFormat,
-                                    onStartGame = viewModel::startGame,
-                                    onToggleTabletop = viewModel::toggleTabletopMode,
-                                    onOpenMusic = viewModel::openMusicDialog,
-                                    onOpenAccessories = viewModel::openAccessoriesDialog,
-                                    onOpenSettings = viewModel::openSettingsDialog,
-                                    onResetWins = viewModel::resetSessionWins
-                                )
-                            }
+    PartyBattleTheme(darkTheme = isDarkTheme) {
+        CompositionLocalProvider(
+            LocalStrings provides stringsFor(language),
+            LocalLayoutDirection provides layoutDir
+        ) {
+            AuthScreen(
+                language = language,
+                onToggleLanguage = {
+                    val next = if (language == AppLanguage.AR) AppLanguage.EN else AppLanguage.AR
+                    language = next
+                    store.saveLanguageCode(next.code)
+                },
+                onAuthSuccess = { /* authStateFlow transitions automatically */ }
+            )
+        }
+    }
+}
 
-                            is AppScreen.Playing -> {
-                                BackHandler { viewModel.goHome() }
+@Composable
+private fun AuthenticatedAppShell(user: FirebaseUser) {
+    val context = LocalContext.current
+    val databaseId = remember(context) {
+        context.applicationContext.getString(R.string.firestore_database_id)
+    }
+    val viewModel: PartyViewModel = viewModel(
+        key = user.uid,
+        factory = PartyViewModel.factory(
+            databaseId = databaseId,
+            userId = user.uid,
+            userDisplayName = user.displayName.orEmpty().ifBlank {
+                user.email?.substringBefore("@").orEmpty().ifBlank { "Player" }
+            }
+        )
+    )
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val scope = rememberCoroutineScope()
 
-                                // Keep physical game arena & corner controls anchored in LTR
-                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                    key(screen.gameType, screen.roundToken) {
-                                        when (screen.gameType) {
-                                            GameType.SNAKE -> SnakeBattleScreen(
-                                                playerCount = uiState.playerCount,
-                                                aiDifficulty = uiState.aiDifficulty,
-                                                snakeStyles = uiState.snakeStyles,
-                                                tabletopMode = uiState.tabletopMode,
-                                                soundEnabled = uiState.soundEnabled,
-                                                musicPlaying = uiState.musicPlaying,
-                                                soundEngine = viewModel.soundEngine,
-                                                onHome = viewModel::goHome,
-                                                onRestart = viewModel::restartCurrentGame,
-                                                onToggleSound = viewModel::toggleSound,
-                                                onToggleTabletop = viewModel::toggleTabletopMode,
-                                                onOpenMusic = viewModel::openMusicDialog,
-                                                onRoundFinished = viewModel::recordRoundResult
-                                            )
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val cloudProfileState by viewModel.cloudProfileState.collectAsStateWithLifecycle()
+    val cloudHighScoresState by viewModel.cloudHighScoresState.collectAsStateWithLifecycle()
+    val matchHistoryState by viewModel.matchHistoryState.collectAsStateWithLifecycle()
 
-                                            GameType.SUMO -> SumoBumperScreen(
-                                                playerCount = uiState.playerCount,
-                                                aiDifficulty = uiState.aiDifficulty,
-                                                sumoStyles = uiState.sumoStyles,
-                                                tabletopMode = uiState.tabletopMode,
-                                                soundEnabled = uiState.soundEnabled,
-                                                musicPlaying = uiState.musicPlaying,
-                                                soundEngine = viewModel.soundEngine,
-                                                onHome = viewModel::goHome,
-                                                onRestart = viewModel::restartCurrentGame,
-                                                onToggleSound = viewModel::toggleSound,
-                                                onToggleTabletop = viewModel::toggleTabletopMode,
-                                                onOpenMusic = viewModel::openMusicDialog,
-                                                onRoundFinished = viewModel::recordRoundResult
-                                            )
+    val layoutDir = if (uiState.language == AppLanguage.EN) {
+        LayoutDirection.Ltr
+    } else {
+        LayoutDirection.Rtl
+    }
 
-                                            GameType.TERRITORY_PAINT -> TerritoryPaintScreen(
-                                                playerCount = uiState.playerCount,
-                                                aiDifficulty = uiState.aiDifficulty,
-                                                paintStyles = uiState.paintStyles,
-                                                tabletopMode = uiState.tabletopMode,
-                                                soundEnabled = uiState.soundEnabled,
-                                                musicPlaying = uiState.musicPlaying,
-                                                soundEngine = viewModel.soundEngine,
-                                                onHome = viewModel::goHome,
-                                                onRestart = viewModel::restartCurrentGame,
-                                                onToggleSound = viewModel::toggleSound,
-                                                onToggleTabletop = viewModel::toggleTabletopMode,
-                                                onOpenMusic = viewModel::openMusicDialog,
-                                                onRoundFinished = viewModel::recordRoundResult
-                                            )
+    val performSignOut: () -> Unit = {
+        viewModel.closeSettingsDialog()
+        viewModel.closeCloudHistoryDialog()
+        signOutFromFirebase(
+            credentialManager = credentialManager,
+            scope = scope
+        )
+    }
 
-                                            GameType.TAP_RACE -> TapRaceScreen(
-                                                playerCount = uiState.playerCount,
-                                                aiDifficulty = uiState.aiDifficulty,
-                                                raceStyles = uiState.raceStyles,
-                                                tabletopMode = uiState.tabletopMode,
-                                                soundEnabled = uiState.soundEnabled,
-                                                musicPlaying = uiState.musicPlaying,
-                                                soundEngine = viewModel.soundEngine,
-                                                onHome = viewModel::goHome,
-                                                onRestart = viewModel::restartCurrentGame,
-                                                onToggleSound = viewModel::toggleSound,
-                                                onToggleTabletop = viewModel::toggleTabletopMode,
-                                                onOpenMusic = viewModel::openMusicDialog,
-                                                onRoundFinished = viewModel::recordRoundResult
-                                            )
+    PartyBattleTheme(darkTheme = uiState.isDarkTheme) {
+        CompositionLocalProvider(
+            LocalStrings provides stringsFor(uiState.language),
+            LocalPlayerNames provides uiState.customPlayerNames,
+            LocalTournamentState provides uiState.tournamentState,
+            LocalLayoutDirection provides layoutDir
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (val screen = uiState.screen) {
+                    is AppScreen.Welcome -> {
+                        WelcomeScreen(onEnter = viewModel::enterMenuFromWelcome)
+                    }
 
-                                            GameType.TABLE_HOCKEY -> TableHockeyScreen(
-                                                playerCount = uiState.playerCount,
-                                                aiDifficulty = uiState.aiDifficulty,
-                                                hockeyStyles = uiState.hockeyStyles,
-                                                tabletopMode = uiState.tabletopMode,
-                                                soundEnabled = uiState.soundEnabled,
-                                                musicPlaying = uiState.musicPlaying,
-                                                soundEngine = viewModel.soundEngine,
-                                                onHome = viewModel::goHome,
-                                                onRestart = viewModel::restartCurrentGame,
-                                                onToggleSound = viewModel::toggleSound,
-                                                onToggleTabletop = viewModel::toggleTabletopMode,
-                                                onOpenMusic = viewModel::openMusicDialog,
-                                                onRoundFinished = viewModel::recordRoundResult
-                                            )
+                    is AppScreen.Menu -> {
+                        MainMenuScreen(
+                            uiState = uiState,
+                            onSelectPlayerCount = viewModel::setPlayerCount,
+                            onSelectAiDifficulty = viewModel::setAiDifficulty,
+                            onSelectTournamentFormat = viewModel::setTournamentFormat,
+                            onStartGame = viewModel::startGame,
+                            onToggleTabletop = viewModel::toggleTabletopMode,
+                            onOpenMusic = viewModel::openMusicDialog,
+                            onOpenAccessories = viewModel::openAccessoriesDialog,
+                            onOpenCloudHistory = viewModel::openCloudHistoryDialog,
+                            onOpenSettings = viewModel::openSettingsDialog,
+                            onResetWins = viewModel::resetSessionWins,
+                            cloudUserLabel = user.displayName?.ifBlank { null }
+                                ?: user.email?.ifBlank { null }
+                        )
+                    }
 
-                                            GameType.CHICKEN_STEAL -> ChickenStealScreen(
-                                                playerCount = uiState.playerCount,
-                                                aiDifficulty = uiState.aiDifficulty,
-                                                tabletopMode = uiState.tabletopMode,
-                                                soundEnabled = uiState.soundEnabled,
-                                                musicPlaying = uiState.musicPlaying,
-                                                soundEngine = viewModel.soundEngine,
-                                                onHome = viewModel::goHome,
-                                                onRestart = viewModel::restartCurrentGame,
-                                                onToggleSound = viewModel::toggleSound,
-                                                onToggleTabletop = viewModel::toggleTabletopMode,
-                                                onOpenMusic = viewModel::openMusicDialog,
-                                                onRoundFinished = viewModel::recordRoundResult
-                                            )
-                                        }
-                                    }
-                                }
+                    is AppScreen.Playing -> {
+                        BackHandler { viewModel.goHome() }
 
-                                val result = uiState.lastResult
-                                if (result != null) {
-                                    RoundResultOverlay(
-                                        result = result,
-                                        sessionWins = uiState.sessionWins,
-                                        tournamentState = uiState.tournamentState,
-                                        onReplay = viewModel::restartCurrentGame,
-                                        onNextGame = viewModel::startNextGame,
-                                        onHome = viewModel::goHome
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            key(screen.gameType, screen.roundToken) {
+                                when (screen.gameType) {
+                                    GameType.SNAKE -> SnakeBattleScreen(
+                                        playerCount = uiState.playerCount,
+                                        aiDifficulty = uiState.aiDifficulty,
+                                        snakeStyles = uiState.snakeStyles,
+                                        tabletopMode = uiState.tabletopMode,
+                                        soundEnabled = uiState.soundEnabled,
+                                        musicPlaying = uiState.musicPlaying,
+                                        soundEngine = viewModel.soundEngine,
+                                        onHome = viewModel::goHome,
+                                        onRestart = viewModel::restartCurrentGame,
+                                        onToggleSound = viewModel::toggleSound,
+                                        onToggleTabletop = viewModel::toggleTabletopMode,
+                                        onOpenMusic = viewModel::openMusicDialog,
+                                        onRoundFinished = viewModel::recordRoundResult
+                                    )
+
+                                    GameType.SUMO -> SumoBumperScreen(
+                                        playerCount = uiState.playerCount,
+                                        aiDifficulty = uiState.aiDifficulty,
+                                        sumoStyles = uiState.sumoStyles,
+                                        tabletopMode = uiState.tabletopMode,
+                                        soundEnabled = uiState.soundEnabled,
+                                        musicPlaying = uiState.musicPlaying,
+                                        soundEngine = viewModel.soundEngine,
+                                        onHome = viewModel::goHome,
+                                        onRestart = viewModel::restartCurrentGame,
+                                        onToggleSound = viewModel::toggleSound,
+                                        onToggleTabletop = viewModel::toggleTabletopMode,
+                                        onOpenMusic = viewModel::openMusicDialog,
+                                        onRoundFinished = viewModel::recordRoundResult
+                                    )
+
+                                    GameType.TERRITORY_PAINT -> TerritoryPaintScreen(
+                                        playerCount = uiState.playerCount,
+                                        aiDifficulty = uiState.aiDifficulty,
+                                        paintStyles = uiState.paintStyles,
+                                        tabletopMode = uiState.tabletopMode,
+                                        soundEnabled = uiState.soundEnabled,
+                                        musicPlaying = uiState.musicPlaying,
+                                        soundEngine = viewModel.soundEngine,
+                                        onHome = viewModel::goHome,
+                                        onRestart = viewModel::restartCurrentGame,
+                                        onToggleSound = viewModel::toggleSound,
+                                        onToggleTabletop = viewModel::toggleTabletopMode,
+                                        onOpenMusic = viewModel::openMusicDialog,
+                                        onRoundFinished = viewModel::recordRoundResult
+                                    )
+
+                                    GameType.TAP_RACE -> TapRaceScreen(
+                                        playerCount = uiState.playerCount,
+                                        aiDifficulty = uiState.aiDifficulty,
+                                        raceStyles = uiState.raceStyles,
+                                        tabletopMode = uiState.tabletopMode,
+                                        soundEnabled = uiState.soundEnabled,
+                                        musicPlaying = uiState.musicPlaying,
+                                        soundEngine = viewModel.soundEngine,
+                                        onHome = viewModel::goHome,
+                                        onRestart = viewModel::restartCurrentGame,
+                                        onToggleSound = viewModel::toggleSound,
+                                        onToggleTabletop = viewModel::toggleTabletopMode,
+                                        onOpenMusic = viewModel::openMusicDialog,
+                                        onRoundFinished = viewModel::recordRoundResult
+                                    )
+
+                                    GameType.TABLE_HOCKEY -> TableHockeyScreen(
+                                        playerCount = uiState.playerCount,
+                                        aiDifficulty = uiState.aiDifficulty,
+                                        hockeyStyles = uiState.hockeyStyles,
+                                        tabletopMode = uiState.tabletopMode,
+                                        soundEnabled = uiState.soundEnabled,
+                                        musicPlaying = uiState.musicPlaying,
+                                        soundEngine = viewModel.soundEngine,
+                                        onHome = viewModel::goHome,
+                                        onRestart = viewModel::restartCurrentGame,
+                                        onToggleSound = viewModel::toggleSound,
+                                        onToggleTabletop = viewModel::toggleTabletopMode,
+                                        onOpenMusic = viewModel::openMusicDialog,
+                                        onRoundFinished = viewModel::recordRoundResult
+                                    )
+
+                                    GameType.CHICKEN_STEAL -> ChickenStealScreen(
+                                        playerCount = uiState.playerCount,
+                                        aiDifficulty = uiState.aiDifficulty,
+                                        tabletopMode = uiState.tabletopMode,
+                                        soundEnabled = uiState.soundEnabled,
+                                        musicPlaying = uiState.musicPlaying,
+                                        soundEngine = viewModel.soundEngine,
+                                        onHome = viewModel::goHome,
+                                        onRestart = viewModel::restartCurrentGame,
+                                        onToggleSound = viewModel::toggleSound,
+                                        onToggleTabletop = viewModel::toggleTabletopMode,
+                                        onOpenMusic = viewModel::openMusicDialog,
+                                        onRoundFinished = viewModel::recordRoundResult
                                     )
                                 }
                             }
                         }
 
-                        if (uiState.showMusicDialog) {
-                            MusicPlayerDialog(
-                                isPlaying = uiState.musicPlaying,
-                                volume = uiState.musicVolume,
-                                currentTrack = uiState.currentTrack,
-                                onTogglePlayPause = viewModel::toggleMusicPlayback,
-                                onSkipNext = viewModel::skipToNextTrack,
-                                onVolumeChange = viewModel::setMusicVolume,
-                                onSelectTrack = viewModel::selectMusicTrack,
-                                onDismiss = viewModel::closeMusicDialog
-                            )
-                        }
-
-                        if (uiState.showAccessoriesDialog) {
-                            AccessoriesDialog(
-                                snakeStyles = uiState.snakeStyles,
-                                sumoStyles = uiState.sumoStyles,
-                                raceStyles = uiState.raceStyles,
-                                paintStyles = uiState.paintStyles,
-                                hockeyStyles = uiState.hockeyStyles,
-                                onSelectSnakeColor = viewModel::setSnakeColor,
-                                onSelectSnakePattern = viewModel::setSnakePattern,
-                                onSelectSnakeAccessory = viewModel::setSnakeAccessory,
-                                onSelectSumoColor = viewModel::setSumoColor,
-                                onSelectSumoAccessory = viewModel::setSumoAccessory,
-                                onSelectRaceColor = viewModel::setRaceColor,
-                                onSelectRaceVehicle = viewModel::setRaceVehicle,
-                                onSelectPaintColor = viewModel::setPaintColor,
-                                onSelectPaintAccessory = viewModel::setPaintAccessory,
-                                onSelectHockeyColor = viewModel::setHockeyColor,
-                                onSelectHockeyAccessory = viewModel::setHockeyAccessory,
-                                onDismiss = viewModel::closeAccessoriesDialog
-                            )
-                        }
-
-                        if (uiState.showSettingsDialog) {
-                            SettingsDialog(
-                                language = uiState.language,
-                                isDarkTheme = uiState.isDarkTheme,
-                                soundEnabled = uiState.soundEnabled,
-                                aiDifficulty = uiState.aiDifficulty,
-                                customPlayerNames = uiState.customPlayerNames,
-                                onSelectLanguage = viewModel::setLanguage,
-                                onSelectTheme = viewModel::setDarkTheme,
-                                onSelectAiDifficulty = viewModel::setAiDifficulty,
-                                onPlayerNameChange = viewModel::setCustomPlayerName,
-                                onToggleSound = viewModel::toggleSound,
-                                onDismiss = viewModel::closeSettingsDialog
+                        val result = uiState.lastResult
+                        if (result != null) {
+                            RoundResultOverlay(
+                                result = result,
+                                sessionWins = uiState.sessionWins,
+                                tournamentState = uiState.tournamentState,
+                                onReplay = viewModel::restartCurrentGame,
+                                onNextGame = viewModel::startNextGame,
+                                onHome = viewModel::goHome
                             )
                         }
                     }
+                }
+
+                if (uiState.showMusicDialog) {
+                    MusicPlayerDialog(
+                        isPlaying = uiState.musicPlaying,
+                        volume = uiState.musicVolume,
+                        currentTrack = uiState.currentTrack,
+                        onTogglePlayPause = viewModel::toggleMusicPlayback,
+                        onSkipNext = viewModel::skipToNextTrack,
+                        onVolumeChange = viewModel::setMusicVolume,
+                        onSelectTrack = viewModel::selectMusicTrack,
+                        onDismiss = viewModel::closeMusicDialog
+                    )
+                }
+
+                if (uiState.showAccessoriesDialog) {
+                    AccessoriesDialog(
+                        snakeStyles = uiState.snakeStyles,
+                        sumoStyles = uiState.sumoStyles,
+                        raceStyles = uiState.raceStyles,
+                        paintStyles = uiState.paintStyles,
+                        hockeyStyles = uiState.hockeyStyles,
+                        onSelectSnakeColor = viewModel::setSnakeColor,
+                        onSelectSnakePattern = viewModel::setSnakePattern,
+                        onSelectSnakeAccessory = viewModel::setSnakeAccessory,
+                        onSelectSumoColor = viewModel::setSumoColor,
+                        onSelectSumoAccessory = viewModel::setSumoAccessory,
+                        onSelectRaceColor = viewModel::setRaceColor,
+                        onSelectRaceVehicle = viewModel::setRaceVehicle,
+                        onSelectPaintColor = viewModel::setPaintColor,
+                        onSelectPaintAccessory = viewModel::setPaintAccessory,
+                        onSelectHockeyColor = viewModel::setHockeyColor,
+                        onSelectHockeyAccessory = viewModel::setHockeyAccessory,
+                        onDismiss = viewModel::closeAccessoriesDialog
+                    )
+                }
+
+                if (uiState.showCloudHistoryDialog) {
+                    CloudHistoryDialog(
+                        userEmail = user.email,
+                        userDisplayName = user.displayName,
+                        profileState = cloudProfileState,
+                        highScoresState = cloudHighScoresState,
+                        matchHistoryState = matchHistoryState,
+                        onDeleteMatch = viewModel::deleteMatchRecord,
+                        onDismiss = viewModel::closeCloudHistoryDialog
+                    )
+                }
+
+                if (uiState.showSettingsDialog) {
+                    SettingsDialog(
+                        language = uiState.language,
+                        isDarkTheme = uiState.isDarkTheme,
+                        soundEnabled = uiState.soundEnabled,
+                        aiDifficulty = uiState.aiDifficulty,
+                        customPlayerNames = uiState.customPlayerNames,
+                        onSelectLanguage = viewModel::setLanguage,
+                        onSelectTheme = viewModel::setDarkTheme,
+                        onSelectAiDifficulty = viewModel::setAiDifficulty,
+                        onPlayerNameChange = viewModel::setCustomPlayerName,
+                        onToggleSound = viewModel::toggleSound,
+                        userDisplayName = user.displayName,
+                        userEmail = user.email,
+                        onSignOut = performSignOut,
+                        onDismiss = viewModel::closeSettingsDialog
+                    )
                 }
             }
         }

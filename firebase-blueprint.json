@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "UserCloudProfile": {
+      "title": "UserCloudProfile",
+      "description": "Synced player preferences and lifetime arcade statistics scoped to the signed-in Google user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in cloud profile and match history (1-60 chars)."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ar", "en"],
+          "description": "Preferred app UI language."
+        },
+        "darkTheme": {
+          "type": "boolean",
+          "description": "Whether dark mode is enabled."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether sound effects are enabled."
+        },
+        "tabletopMode": {
+          "type": "boolean",
+          "description": "Whether tabletop rotation mode is enabled."
+        },
+        "aiDifficulty": {
+          "type": "string",
+          "enum": ["easy", "medium", "hard"],
+          "description": "Preferred AI difficulty."
+        },
+        "totalWins": {
+          "type": "integer",
+          "description": "Cumulative solo and round wins recorded in the cloud."
+        },
+        "totalTournamentsWon": {
+          "type": "integer",
+          "description": "Cumulative multi-round tournament championships won."
+        },
+        "totalMatchesPlayed": {
+          "type": "integer",
+          "description": "Total completed matches saved to the cloud."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "language",
+        "darkTheme",
+        "soundEnabled",
+        "tabletopMode",
+        "aiDifficulty",
+        "totalWins",
+        "totalTournamentsWon",
+        "totalMatchesPlayed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudHighScore": {
+      "title": "CloudHighScore",
+      "description": "Best solo score per game stored under the authenticated user's highScores subcollection.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the score owner."
+        },
+        "gameKey": {
+          "type": "string",
+          "enum": [
+            "snake",
+            "sumo",
+            "territory_paint",
+            "tap_race",
+            "table_hockey",
+            "chicken_steal"
+          ],
+          "description": "Storage key identifying the mini-game."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Best recorded score (0-1000000)."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["easy", "medium", "hard"],
+          "description": "AI difficulty when the best score was achieved."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned last update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "gameKey",
+        "score",
+        "difficulty",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Immutable completed match or tournament record saved under the authenticated user's matchHistory subcollection.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the record owner."
+        },
+        "gameKey": {
+          "type": "string",
+          "enum": [
+            "snake",
+            "sumo",
+            "territory_paint",
+            "tap_race",
+            "table_hockey",
+            "chicken_steal",
+            "tournament"
+          ],
+          "description": "Game key or 'tournament' for a completed multi-round tournament."
+        },
+        "playerCount": {
+          "type": "integer",
+          "description": "Number of human players in the match (1-4)."
+        },
+        "tournamentMatch": {
+          "type": "boolean",
+          "description": "True if this entry represents a completed tournament."
+        },
+        "totalRounds": {
+          "type": "integer",
+          "description": "Total rounds configured (1, 3, or 5)."
+        },
+        "winnerLabel": {
+          "type": "string",
+          "description": "Winner name or Draw label (1-40 chars)."
+        },
+        "topScore": {
+          "type": "integer",
+          "description": "Highest score or tournament points achieved (0-1000000)."
+        },
+        "aiDifficulty": {
+          "type": "string",
+          "enum": ["easy", "medium", "hard"],
+          "description": "AI difficulty setting used during the match."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned creation timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "gameKey",
+        "playerCount",
+        "tournamentMatch",
+        "totalRounds",
+        "winnerLabel",
+        "topScore",
+        "aiDifficulty",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserCloudProfile" },
+      "description": "Private synced user profile, preferences, and aggregate arcade statistics."
+    },
+    "/users/{userId}/highScores/{gameKey}": {
+      "schema": { "$ref": "#/entities/CloudHighScore" },
+      "description": "Per-game solo high scores owned strictly by the authenticated user."
+    },
+    "/users/{userId}/matchHistory/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Chronological immutable history of completed matches and tournaments."
+    }
+  }
+}
