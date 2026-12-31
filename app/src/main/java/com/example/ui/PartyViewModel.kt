@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 
 class PartyViewModel(
     application: Application,
-    private val cloudRepository: CloudSyncRepository,
+    private val cloudRepository: CloudSyncRepository?,
     private val currentUserId: String,
     private val userDisplayName: String
 ) : ViewModel() {
@@ -85,55 +85,67 @@ class PartyViewModel(
     val uiState: StateFlow<PartyUiState> = _uiState.asStateFlow()
 
     val cloudProfileState: StateFlow<CloudUiState<UserCloudProfile?>> =
-        cloudRepository.observeUserProfile(currentUserId)
-            .map<UserCloudProfile?, CloudUiState<UserCloudProfile?>> { CloudUiState.Success(it) }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                emit(CloudUiState.Error(rootError.message ?: "Failed to load cloud profile"))
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5000L),
-                initialValue = CloudUiState.Loading
-            )
+        if (cloudRepository == null || currentUserId.isBlank()) {
+            MutableStateFlow<CloudUiState<UserCloudProfile?>>(CloudUiState.Success(null)).asStateFlow()
+        } else {
+            cloudRepository.observeUserProfile(currentUserId)
+                .map<UserCloudProfile?, CloudUiState<UserCloudProfile?>> { CloudUiState.Success(it) }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    emit(CloudUiState.Error(rootError.message ?: "Failed to load cloud profile"))
+                }
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5000L),
+                    initialValue = CloudUiState.Loading
+                )
+        }
 
     val cloudHighScoresState: StateFlow<CloudUiState<List<CloudHighScore>>> =
-        cloudRepository.observeHighScores(currentUserId)
-            .map<List<CloudHighScore>, CloudUiState<List<CloudHighScore>>> { CloudUiState.Success(it) }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                emit(CloudUiState.Error(rootError.message ?: "Failed to load high scores"))
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5000L),
-                initialValue = CloudUiState.Loading
-            )
+        if (cloudRepository == null || currentUserId.isBlank()) {
+            MutableStateFlow<CloudUiState<List<CloudHighScore>>>(CloudUiState.Success(emptyList())).asStateFlow()
+        } else {
+            cloudRepository.observeHighScores(currentUserId)
+                .map<List<CloudHighScore>, CloudUiState<List<CloudHighScore>>> { CloudUiState.Success(it) }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    emit(CloudUiState.Error(rootError.message ?: "Failed to load high scores"))
+                }
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5000L),
+                    initialValue = CloudUiState.Loading
+                )
+        }
 
     val matchHistoryState: StateFlow<CloudUiState<List<MatchRecord>>> =
-        cloudRepository.observeMatchHistory(currentUserId)
-            .map<List<MatchRecord>, CloudUiState<List<MatchRecord>>> { CloudUiState.Success(it) }
-            .catch { error ->
-                val firestoreError = generateSequence(error) { it.cause }
-                    .filterIsInstance<FirebaseFirestoreException>()
-                    .firstOrNull()
-                if (firestoreError == null && error is CancellationException) throw error
-                val rootError = firestoreError ?: error
-                emit(CloudUiState.Error(rootError.message ?: "Failed to load match history"))
-            }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5000L),
-                initialValue = CloudUiState.Loading
-            )
+        if (cloudRepository == null || currentUserId.isBlank()) {
+            MutableStateFlow<CloudUiState<List<MatchRecord>>>(CloudUiState.Success(emptyList())).asStateFlow()
+        } else {
+            cloudRepository.observeMatchHistory(currentUserId)
+                .map<List<MatchRecord>, CloudUiState<List<MatchRecord>>> { CloudUiState.Success(it) }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val rootError = firestoreError ?: error
+                    emit(CloudUiState.Error(rootError.message ?: "Failed to load match history"))
+                }
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5000L),
+                    initialValue = CloudUiState.Loading
+                )
+        }
 
     val musicEngine = MusicPlayerEngine(application) { track ->
         _uiState.update { it.copy(currentTrack = track) }
@@ -149,38 +161,40 @@ class PartyViewModel(
             )
         }
 
-        // Ensure cloud profile exists & merge any cloud high scores into local UI
-        viewModelScope.launch {
-            val s = _uiState.value
-            cloudRepository.ensureUserProfile(
-                displayName = userDisplayName,
-                language = s.language.code,
-                darkTheme = s.isDarkTheme,
-                soundEnabled = s.soundEnabled,
-                tabletopMode = s.tabletopMode,
-                aiDifficulty = s.aiDifficulty.storageKey
-            )
-        }
+        // Ensure cloud profile exists & merge any cloud high scores into local UI (skipped for guests)
+        if (cloudRepository != null && currentUserId.isNotBlank()) {
+            viewModelScope.launch {
+                val s = _uiState.value
+                cloudRepository.ensureUserProfile(
+                    displayName = userDisplayName,
+                    language = s.language.code,
+                    darkTheme = s.isDarkTheme,
+                    soundEnabled = s.soundEnabled,
+                    tabletopMode = s.tabletopMode,
+                    aiDifficulty = s.aiDifficulty.storageKey
+                )
+            }
 
-        viewModelScope.launch {
-            cloudHighScoresState.collect { state ->
-                if (state is CloudUiState.Success) {
-                    _uiState.update { current ->
-                        val merged = current.highScores.toMutableMap()
-                        var changed = false
-                        state.data.forEach { cloudEntry ->
-                            val gameType = GameType.entries.firstOrNull {
-                                it.storageKey == cloudEntry.gameKey
-                            } ?: return@forEach
-                            val cloudInt = cloudEntry.score.toInt()
-                            val localBest = merged[gameType] ?: 0
-                            if (cloudInt > localBest) {
-                                merged[gameType] = cloudInt
-                                store.saveHighScoreIfBetter(gameType, cloudInt)
-                                changed = true
+            viewModelScope.launch {
+                cloudHighScoresState.collect { state ->
+                    if (state is CloudUiState.Success) {
+                        _uiState.update { current ->
+                            val merged = current.highScores.toMutableMap()
+                            var changed = false
+                            state.data.forEach { cloudEntry ->
+                                val gameType = GameType.entries.firstOrNull {
+                                    it.storageKey == cloudEntry.gameKey
+                                } ?: return@forEach
+                                val cloudInt = cloudEntry.score.toInt()
+                                val localBest = merged[gameType] ?: 0
+                                if (cloudInt > localBest) {
+                                    merged[gameType] = cloudInt
+                                    store.saveHighScoreIfBetter(gameType, cloudInt)
+                                    changed = true
+                                }
                             }
+                            if (changed) current.copy(highScores = merged) else current
                         }
-                        if (changed) current.copy(highScores = merged) else current
                     }
                 }
             }
@@ -220,9 +234,10 @@ class PartyViewModel(
     }
 
     fun deleteMatchRecord(matchId: String) {
+        val repo = cloudRepository ?: return
         soundEngine.playTap()
         viewModelScope.launch {
-            cloudRepository.deleteMatchRecord(matchId)
+            repo.deleteMatchRecord(matchId)
         }
     }
 
@@ -230,8 +245,10 @@ class PartyViewModel(
         soundEngine.playTap()
         store.saveLanguageCode(language.code)
         _uiState.update { it.copy(language = language) }
-        viewModelScope.launch {
-            cloudRepository.updatePreferences(language = language.code)
+        cloudRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updatePreferences(language = language.code)
+            }
         }
     }
 
@@ -239,8 +256,10 @@ class PartyViewModel(
         soundEngine.playTap()
         store.saveDarkTheme(isDark)
         _uiState.update { it.copy(isDarkTheme = isDark) }
-        viewModelScope.launch {
-            cloudRepository.updatePreferences(darkTheme = isDark)
+        cloudRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updatePreferences(darkTheme = isDark)
+            }
         }
     }
 
@@ -248,8 +267,10 @@ class PartyViewModel(
         soundEngine.playTap()
         store.saveAiDifficulty(difficulty)
         _uiState.update { it.copy(aiDifficulty = difficulty) }
-        viewModelScope.launch {
-            cloudRepository.updatePreferences(aiDifficulty = difficulty.storageKey)
+        cloudRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updatePreferences(aiDifficulty = difficulty.storageKey)
+            }
         }
     }
 
@@ -489,8 +510,10 @@ class PartyViewModel(
             soundEngine.playTap()
         }
         _uiState.update { it.copy(soundEnabled = next) }
-        viewModelScope.launch {
-            cloudRepository.updatePreferences(soundEnabled = next)
+        cloudRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updatePreferences(soundEnabled = next)
+            }
         }
     }
 
@@ -499,8 +522,10 @@ class PartyViewModel(
         val next = !_uiState.value.tabletopMode
         store.saveTabletopMode(next)
         _uiState.update { it.copy(tabletopMode = next) }
-        viewModelScope.launch {
-            cloudRepository.updatePreferences(tabletopMode = next)
+        cloudRepository?.let { repo ->
+            viewModelScope.launch {
+                repo.updatePreferences(tabletopMode = next)
+            }
         }
     }
 
@@ -660,11 +685,12 @@ class PartyViewModel(
             )
         }
 
-        // Sync high score and match history record to Firestore asynchronously
+        // Sync high score and match history record to Firestore asynchronously (skipped for guests)
+        val repo = cloudRepository ?: return
         val s = stringsFor(state.language)
         viewModelScope.launch {
             if (state.playerCount == 1 && soloHumanScore > 0) {
-                cloudRepository.syncHighScoreIfBetter(
+                repo.syncHighScoreIfBetter(
                     gameKey = result.gameType.storageKey,
                     score = soloHumanScore.toLong(),
                     difficulty = state.aiDifficulty.storageKey
@@ -680,7 +706,7 @@ class PartyViewModel(
                 val wonBySolo = state.playerCount == 1 &&
                     result.winners.size == 1 &&
                     result.entries.firstOrNull { !it.isBot }?.id == result.winners.first()
-                cloudRepository.recordMatch(
+                repo.recordMatch(
                     gameKey = result.gameType.storageKey,
                     playerCount = state.playerCount,
                     tournamentMatch = false,
@@ -697,7 +723,7 @@ class PartyViewModel(
                     else -> s.tournamentDrawTitle
                 }
                 val topPts = updatedTournament.scores.values.maxOrNull()?.toLong() ?: 0L
-                cloudRepository.recordMatch(
+                repo.recordMatch(
                     gameKey = "tournament",
                     playerCount = state.playerCount,
                     tournamentMatch = true,
@@ -720,20 +746,23 @@ class PartyViewModel(
 
     companion object {
         fun factory(
-            databaseId: String,
-            userId: String,
+            databaseId: String?,
+            userId: String?,
             userDisplayName: String
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val db = FirebaseFirestore.getInstance(databaseId)
-                val repo = CloudSyncRepository(db)
+                val repo = if (!userId.isNullOrBlank() && !databaseId.isNullOrBlank()) {
+                    CloudSyncRepository(FirebaseFirestore.getInstance(databaseId))
+                } else {
+                    null
+                }
                 PartyViewModel(
                     application = app,
                     cloudRepository = repo,
-                    currentUserId = userId,
+                    currentUserId = userId.orEmpty(),
                     userDisplayName = userDisplayName
                 )
             }

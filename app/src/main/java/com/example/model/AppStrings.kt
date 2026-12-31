@@ -129,7 +129,11 @@ data class UiStrings(
     val cloudEmptyHistory: String,
     val cloudLoading: String,
     val cloudTournamentBadge: String,
-    val cdDeleteMatch: String
+    val cdDeleteMatch: String,
+    val playAsGuest: String,
+    val guestModeLabel: String,
+    val guestSignInPrompt: String,
+    val guestBadgeShort: String
 ) {
     fun trackTitle(track: MusicTrackId): String =
         if (lang == AppLanguage.AR) track.titleAr else track.titleEn
@@ -326,7 +330,11 @@ val ArabicStrings = UiStrings(
     cloudEmptyHistory = "لا توجد مباريات محفوظة بعد. ابدأ اللعب الآن!",
     cloudLoading = "جارٍ التحميل من السحابة...",
     cloudTournamentBadge = "بطولة",
-    cdDeleteMatch = "حذف السجل"
+    cdDeleteMatch = "حذف السجل",
+    playAsGuest = "اللعب كضيف",
+    guestModeLabel = "وضع الضيف (بدون مزامنة)",
+    guestSignInPrompt = "سجّل الدخول عبر Google لمزامنة النتائج والسجل سحابياً.",
+    guestBadgeShort = "ضيف"
 )
 
 val EnglishStrings = UiStrings(
@@ -509,7 +517,11 @@ val EnglishStrings = UiStrings(
     cloudEmptyHistory = "No matches recorded yet. Jump into a game!",
     cloudLoading = "Loading from cloud...",
     cloudTournamentBadge = "Tournament",
-    cdDeleteMatch = "Delete record"
+    cdDeleteMatch = "Delete record",
+    playAsGuest = "Play as guest",
+    guestModeLabel = "Guest Mode (Offline)",
+    guestSignInPrompt = "Sign in with Google to sync high scores and match history to the cloud.",
+    guestBadgeShort = "Guest"
 )
 
 fun stringsFor(language: AppLanguage): UiStrings =

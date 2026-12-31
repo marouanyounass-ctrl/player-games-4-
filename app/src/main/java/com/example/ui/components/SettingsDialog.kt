@@ -67,6 +67,8 @@ fun SettingsDialog(
     onToggleSound: () -> Unit,
     userDisplayName: String? = null,
     userEmail: String? = null,
+    isGuest: Boolean = false,
+    onRequestSignIn: (() -> Unit)? = null,
     onSignOut: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
@@ -349,8 +351,74 @@ fun SettingsDialog(
                     }
                 }
 
-                // Google Account & Sign Out section
-                if (onSignOut != null) {
+                // Google Account & Sign Out (or Guest prompt to Sign In)
+                if (isGuest && onRequestSignIn != null) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceVariant,
+                        border = BorderStroke(1.dp, ArcadeGold.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountCircle,
+                                    contentDescription = null,
+                                    tint = ArcadeGold,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = s.guestModeLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = cs.onSurface,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = s.guestSignInPrompt,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ArcadeGold,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onRequestSignIn() }
+                                    .testTag("settings_sign_in_button")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountCircle,
+                                        contentDescription = null,
+                                        tint = Color(0xFF070914),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = s.signInWithGoogle,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color(0xFF070914),
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (onSignOut != null) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = cs.surfaceVariant,

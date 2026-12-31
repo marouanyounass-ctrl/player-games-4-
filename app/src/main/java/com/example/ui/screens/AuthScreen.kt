@@ -36,11 +36,13 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -87,7 +89,8 @@ import kotlin.math.sin
 fun AuthScreen(
     language: AppLanguage,
     onToggleLanguage: () -> Unit,
-    onAuthSuccess: () -> Unit
+    onAuthSuccess: () -> Unit,
+    onPlayAsGuest: () -> Unit
 ) {
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
@@ -399,6 +402,31 @@ fun AuthScreen(
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onPlayAsGuest,
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.5.dp, cs.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("play_as_guest_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PersonOutline,
+                        contentDescription = null,
+                        tint = cs.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = s.playAsGuest,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Row(

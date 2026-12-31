@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -59,13 +60,24 @@ class MainActivity : ComponentActivity() {
         setContent {
             val currentUser by Firebase.auth.authStateFlow()
                 .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            var guestMode by remember { mutableStateOf(false) }
 
             val user = currentUser
-            if (user == null) {
-                UnauthenticatedShell()
+            LaunchedEffect(user) {
+                if (user != null) {
+                    guestMode = false
+                }
+            }
+
+            if (user == null && !guestMode) {
+                UnauthenticatedShell(onPlayAsGuest = { guestMode = true })
             } else {
-                key(user.uid) {
-                    AuthenticatedAppShell(user = user)
+                val scopeKey = user?.uid ?: "guest_local"
+                key(scopeKey) {
+                    AuthenticatedAppShell(
+                        user = user,
+                        onRequestSignIn = { guestMode = false }
+                    )
                 }
             }
         }
@@ -73,7 +85,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun UnauthenticatedShell() {
+private fun UnauthenticatedShell(onPlayAsGuest: () -> Unit) {
     val context = LocalContext.current
     val store = remember(context) { HighScoreStore(context.applicationContext) }
     var language by remember { mutableStateOf(AppLanguage.fromCode(store.loadLanguageCode())) }
@@ -92,28 +104,48 @@ private fun UnauthenticatedShell() {
                     language = next
                     store.saveLanguageCode(next.code)
                 },
-                onAuthSuccess = { /* authStateFlow transitions automatically */ }
+                onAuthSuccess = { /* authStateFlow transitions automatically */ },
+                onPlayAsGuest = onPlayAsGuest
             )
         }
     }
 }
 
 @Composable
-private fun AuthenticatedAppShell(user: FirebaseUser) {
+private fun AuthenticatedAppShell(
+    user: FirebaseUser?,
+    onRequestSignIn: () -> Unit
+) {
     val context = LocalContext.current
-    val databaseId = remember(context) {
-        context.applicationContext.getString(R.string.firestore_database_id)
+    val isGuest = user == null
+    val databaseId = remember(context, isGuest) {
+        if (isGuest) null
+        else {
+            val resId = context.applicationContext.resources.getIdentifier(
+                "firestore_database_id",
+                "string",
+                context.applicationContext.packageName
+            )
+            if (resId != 0) context.applicationContext.getString(resId) else null
+        }
     }
+    val scopeKey = user?.uid ?: "guest_local"
     val viewModel: PartyViewModel = viewModel(
-        key = user.uid,
+        key = scopeKey,
         factory = PartyViewModel.factory(
             databaseId = databaseId,
-            userId = user.uid,
-            userDisplayName = user.displayName.orEmpty().ifBlank {
-                user.email?.substringBefore("@").orEmpty().ifBlank { "Player" }
+            userId = user?.uid,
+            userDisplayName = user?.displayName.orEmpty().ifBlank {
+                user?.email?.substringBefore("@").orEmpty().ifBlank { "Player" }
             }
         )
     )
+    LaunchedEffect(isGuest) {
+        if (isGuest) {
+            // "Play as guest" opens the main menu directly
+            viewModel.enterMenuFromWelcome()
+        }
+    }
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val scope = rememberCoroutineScope()
 
@@ -160,11 +192,14 @@ private fun AuthenticatedAppShell(user: FirebaseUser) {
                             onToggleTabletop = viewModel::toggleTabletopMode,
                             onOpenMusic = viewModel::openMusicDialog,
                             onOpenAccessories = viewModel::openAccessoriesDialog,
-                            onOpenCloudHistory = viewModel::openCloudHistoryDialog,
+                            onOpenCloudHistory = {
+                                if (isGuest) onRequestSignIn() else viewModel.openCloudHistoryDialog()
+                            },
                             onOpenSettings = viewModel::openSettingsDialog,
                             onResetWins = viewModel::resetSessionWins,
-                            cloudUserLabel = user.displayName?.ifBlank { null }
-                                ?: user.email?.ifBlank { null }
+                            cloudUserLabel = user?.displayName?.ifBlank { null }
+                                ?: user?.email?.ifBlank { null },
+                            isGuest = isGuest
                         )
                     }
 
@@ -321,10 +356,10 @@ private fun AuthenticatedAppShell(user: FirebaseUser) {
                     )
                 }
 
-                if (uiState.showCloudHistoryDialog) {
+                if (uiState.showCloudHistoryDialog && !isGuest) {
                     CloudHistoryDialog(
-                        userEmail = user.email,
-                        userDisplayName = user.displayName,
+                        userEmail = user?.email,
+                        userDisplayName = user?.displayName,
                         profileState = cloudProfileState,
                         highScoresState = cloudHighScoresState,
                         matchHistoryState = matchHistoryState,
@@ -345,9 +380,14 @@ private fun AuthenticatedAppShell(user: FirebaseUser) {
                         onSelectAiDifficulty = viewModel::setAiDifficulty,
                         onPlayerNameChange = viewModel::setCustomPlayerName,
                         onToggleSound = viewModel::toggleSound,
-                        userDisplayName = user.displayName,
-                        userEmail = user.email,
-                        onSignOut = performSignOut,
+                        userDisplayName = user?.displayName,
+                        userEmail = user?.email,
+                        isGuest = isGuest,
+                        onRequestSignIn = {
+                            viewModel.closeSettingsDialog()
+                            onRequestSignIn()
+                        },
+                        onSignOut = if (isGuest) null else performSignOut,
                         onDismiss = viewModel::closeSettingsDialog
                     )
                 }

@@ -89,7 +89,8 @@ fun MainMenuScreen(
     onOpenCloudHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     onResetWins: () -> Unit,
-    cloudUserLabel: String? = null
+    cloudUserLabel: String? = null,
+    isGuest: Boolean = false
 ) {
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
@@ -230,11 +231,12 @@ fun MainMenuScreen(
                     }
                 }
 
-                // Cloud Sync & Match History Strip
+                // Cloud Sync & Match History Strip (or Guest Mode indicator)
+                val stripColor = if (isGuest) ArcadeGold else Color(0xFF00E676)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = cs.surface,
-                    border = BorderStroke(1.dp, Color(0xFF00E676).copy(alpha = 0.48f)),
+                    border = BorderStroke(1.dp, stripColor.copy(alpha = 0.48f)),
                     shadowElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -258,11 +260,12 @@ fun MainMenuScreen(
                             Icon(
                                 imageVector = Icons.Rounded.CloudDone,
                                 contentDescription = s.cdCloudHistory,
-                                tint = Color(0xFF00E676),
+                                tint = stripColor,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = cloudUserLabel?.ifBlank { null } ?: s.cloudHistoryTitle,
+                                text = if (isGuest) s.guestModeLabel
+                                else cloudUserLabel?.ifBlank { null } ?: s.cloudHistoryTitle,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = cs.onSurface,
                                 fontWeight = FontWeight.Bold,
@@ -271,9 +274,9 @@ fun MainMenuScreen(
                             )
                         }
                         Text(
-                            text = s.cloudSyncedLabel,
+                            text = if (isGuest) s.signInWithGoogle else s.cloudSyncedLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF00E676),
+                            color = stripColor,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
