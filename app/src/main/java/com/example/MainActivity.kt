@@ -77,33 +77,45 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun FirebaseAwareRoot() {
-    val currentUser by Firebase.auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    var activeUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var guestMode by remember { mutableStateOf(false) }
 
-    val user = currentUser
-    LaunchedEffect(user) {
-        if (user != null) {
-            guestMode = false
+    LaunchedEffect(Unit) {
+        Firebase.auth.authStateFlow().collect { firebaseUser ->
+            activeUser = firebaseUser
+            if (firebaseUser != null) {
+                guestMode = false
+            }
         }
     }
 
+    val user = activeUser
     if (user == null && !guestMode) {
-        UnauthenticatedShell(onPlayAsGuest = { guestMode = true })
+        UnauthenticatedShell(
+            onAuthSuccess = { signedInUser ->
+                activeUser = signedInUser
+                guestMode = false
+            },
+            onPlayAsGuest = { guestMode = true }
+        )
     } else {
         val scopeKey = user?.uid ?: "guest_local"
         key(scopeKey) {
             AuthenticatedAppShell(
                 user = user,
                 firebaseAvailable = true,
-                onRequestSignIn = { guestMode = false }
+                onRequestSignIn = { guestMode = false },
+                onSignedOut = { activeUser = null }
             )
         }
     }
 }
 
 @Composable
-private fun UnauthenticatedShell(onPlayAsGuest: () -> Unit) {
+private fun UnauthenticatedShell(
+    onAuthSuccess: (FirebaseUser) -> Unit,
+    onPlayAsGuest: () -> Unit
+) {
     val context = LocalContext.current
     val store = remember(context) { HighScoreStore(context.applicationContext) }
     var language by remember { mutableStateOf(AppLanguage.fromCode(store.loadLanguageCode())) }
@@ -122,7 +134,7 @@ private fun UnauthenticatedShell(onPlayAsGuest: () -> Unit) {
                     language = next
                     store.saveLanguageCode(next.code)
                 },
-                onAuthSuccess = { /* authStateFlow transitions automatically */ },
+                onAuthSuccess = onAuthSuccess,
                 onPlayAsGuest = onPlayAsGuest
             )
         }
@@ -133,9 +145,11 @@ private fun UnauthenticatedShell(onPlayAsGuest: () -> Unit) {
 private fun AuthenticatedAppShell(
     user: FirebaseUser?,
     firebaseAvailable: Boolean,
-    onRequestSignIn: () -> Unit
+    onRequestSignIn: () -> Unit,
+    onSignedOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val store = remember(context) { HighScoreStore(context.applicationContext) }
     val isGuest = user == null || !firebaseAvailable
     val databaseId = remember(context, isGuest) {
         if (isGuest) null
@@ -156,15 +170,11 @@ private fun AuthenticatedAppShell(
             userId = user?.uid,
             userDisplayName = user?.displayName.orEmpty().ifBlank {
                 user?.email?.substringBefore("@").orEmpty().ifBlank { "Player" }
-            }
+            },
+            userEmail = user?.email.orEmpty(),
+            userPhotoUrl = user?.photoUrl?.toString().orEmpty()
         )
     )
-    LaunchedEffect(isGuest) {
-        if (isGuest) {
-            // "Play as guest" opens the main menu directly
-            viewModel.enterMenuFromWelcome()
-        }
-    }
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val scope = rememberCoroutineScope()
 
@@ -185,7 +195,11 @@ private fun AuthenticatedAppShell(
         signOutFromFirebase(
             context = context,
             credentialManager = credentialManager,
-            scope = scope
+            scope = scope,
+            onSignOutComplete = {
+                store.clearLinkedAccount()
+                onSignedOut()
+            }
         )
     }
 

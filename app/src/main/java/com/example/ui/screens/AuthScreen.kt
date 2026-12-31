@@ -27,12 +27,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
@@ -41,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -74,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.HighScoreStore
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.onGoogleSignInClicked
 import com.example.model.AppLanguage
@@ -82,6 +88,7 @@ import com.example.model.PlayerId
 import com.example.ui.components.ArcadeBackdrop
 import com.example.ui.theme.ArcadeBgDeep
 import com.example.ui.theme.ArcadeGold
+import com.google.firebase.auth.FirebaseUser
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -89,7 +96,7 @@ import kotlin.math.sin
 fun AuthScreen(
     language: AppLanguage,
     onToggleLanguage: () -> Unit,
-    onAuthSuccess: () -> Unit,
+    onAuthSuccess: (FirebaseUser) -> Unit,
     onPlayAsGuest: () -> Unit
 ) {
     val s = LocalStrings.current
@@ -97,16 +104,33 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val store = remember(context) { HighScoreStore(context.applicationContext) }
+    val isArabic = language == AppLanguage.AR
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val handleSignedIn: (FirebaseUser) -> Unit = { user ->
+        val safeName = user.displayName.orEmpty().ifBlank {
+            user.email?.substringBefore("@").orEmpty().ifBlank { "Player" }
+        }
+        store.saveLinkedAccount(
+            uid = user.uid,
+            displayName = safeName,
+            email = user.email.orEmpty(),
+            photoUrl = user.photoUrl?.toString().orEmpty()
+        )
+        isLoading = false
+        errorMessage = null
+        onAuthSuccess(user)
+    }
 
     // Silent auto sign-in attempt on startup (uses GetGoogleIdOption only)
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
+            onAuthSuccess = handleSignedIn,
             onUnauthenticated = {},
             scope = scope
         )
@@ -174,9 +198,10 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
         ) {
             // Top bar with quick language switcher
             Row(
@@ -320,18 +345,46 @@ fun AuthScreen(
 
                 if (errorMessage != null) {
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = cs.errorContainer,
-                        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.5f)),
-                        modifier = Modifier.fillMaxWidth()
+                        border = BorderStroke(1.2.dp, cs.error.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_error_banner")
                     ) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = cs.error,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = errorMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { errorMessage = null },
+                                modifier = Modifier.testTag("auth_error_dismiss_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = s.closeLabel,
+                                    tint = cs.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -351,17 +404,16 @@ fun AuthScreen(
                         onGoogleSignInClicked(
                             context = context,
                             credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
+                            isArabic = isArabic,
+                            onAuthSuccess = handleSignedIn,
                             onAuthError = { msg ->
                                 isLoading = false
                                 errorMessage = msg
                             },
                             scope = scope,
-                            onAuthCancelled = {
+                            onAuthCancelled = { msg ->
                                 isLoading = false
+                                errorMessage = msg
                             }
                         )
                     },

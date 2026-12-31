@@ -176,4 +176,76 @@ class HighScoreStore(context: Context) {
             .putString("hockey_acc_${id.index}", style.accessory.storageKey)
             .apply()
     }
+
+    fun saveLinkedAccount(
+        uid: String,
+        displayName: String,
+        email: String,
+        photoUrl: String = ""
+    ) {
+        if (uid.isBlank()) return
+        prefs.edit()
+            .putString("account_uid", uid)
+            .putString("account_display_name", displayName.trim().take(60))
+            .putString("account_email", email.trim().take(120))
+            .putString("account_photo_url", photoUrl.trim().take(400))
+            .putBoolean("account_linked", true)
+            .putLong("account_last_saved_ms", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun loadLinkedAccount(): LocalLinkedAccount? {
+        val linked = prefs.getBoolean("account_linked", false)
+        val uid = prefs.getString("account_uid", "").orEmpty()
+        if (!linked || uid.isBlank()) return null
+        return LocalLinkedAccount(
+            uid = uid,
+            displayName = prefs.getString("account_display_name", "").orEmpty(),
+            email = prefs.getString("account_email", "").orEmpty(),
+            photoUrl = prefs.getString("account_photo_url", "").orEmpty(),
+            lastSyncedAtMs = prefs.getLong("account_last_synced_ms", 0L)
+        )
+    }
+
+    fun clearLinkedAccount() {
+        prefs.edit()
+            .remove("account_uid")
+            .remove("account_display_name")
+            .remove("account_email")
+            .remove("account_photo_url")
+            .putBoolean("account_linked", false)
+            .remove("account_last_synced_ms")
+            .remove("account_last_saved_ms")
+            .remove("cached_total_wins")
+            .remove("cached_total_tournaments")
+            .remove("cached_total_matches")
+            .apply()
+    }
+
+    fun saveCachedCloudStats(
+        totalWins: Long,
+        totalTournamentsWon: Long,
+        totalMatchesPlayed: Long
+    ) {
+        prefs.edit()
+            .putLong("cached_total_wins", totalWins.coerceAtLeast(0L))
+            .putLong("cached_total_tournaments", totalTournamentsWon.coerceAtLeast(0L))
+            .putLong("cached_total_matches", totalMatchesPlayed.coerceAtLeast(0L))
+            .putLong("account_last_synced_ms", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun loadCachedCloudStats(): Triple<Long, Long, Long> = Triple(
+        prefs.getLong("cached_total_wins", 0L),
+        prefs.getLong("cached_total_tournaments", 0L),
+        prefs.getLong("cached_total_matches", 0L)
+    )
 }
+
+data class LocalLinkedAccount(
+    val uid: String,
+    val displayName: String,
+    val email: String,
+    val photoUrl: String,
+    val lastSyncedAtMs: Long
+)

@@ -54,16 +54,20 @@ class PartyViewModel(
     application: Application,
     private val cloudRepository: CloudSyncRepository?,
     private val currentUserId: String,
-    private val userDisplayName: String
+    private val userDisplayName: String,
+    private val userEmail: String = "",
+    private val userPhotoUrl: String = ""
 ) : ViewModel() {
     private val store = HighScoreStore(application)
     val soundEngine = SoundEngine(enabled = store.loadSoundEnabled())
 
     private var roundCounter = 0
+    private var cloudPrefsHydrated = false
+    private var localScoresPushed = false
 
     private val _uiState = MutableStateFlow(
         PartyUiState(
-            screen = AppScreen.Welcome,
+            screen = AppScreen.Menu,
             playerCount = 2,
             aiDifficulty = store.loadAiDifficulty(),
             customPlayerNames = store.loadCustomPlayerNames(),
@@ -161,8 +165,15 @@ class PartyViewModel(
             )
         }
 
-        // Ensure cloud profile exists & merge any cloud high scores into local UI (skipped for guests)
+        // Save linked Google account locally & sync/hydrate Firestore profile and high scores (skipped for guests)
         if (cloudRepository != null && currentUserId.isNotBlank()) {
+            store.saveLinkedAccount(
+                uid = currentUserId,
+                displayName = userDisplayName,
+                email = userEmail,
+                photoUrl = userPhotoUrl
+            )
+
             viewModelScope.launch {
                 val s = _uiState.value
                 cloudRepository.ensureUserProfile(
@@ -175,9 +186,45 @@ class PartyViewModel(
                 )
             }
 
+            // Auto-load synced preferences & stats from Firestore into local store & UI
+            viewModelScope.launch {
+                cloudProfileState.collect { state ->
+                    if (state is CloudUiState.Success) {
+                        val profile = state.data ?: return@collect
+                        store.saveCachedCloudStats(
+                            totalWins = profile.totalWins,
+                            totalTournamentsWon = profile.totalTournamentsWon,
+                            totalMatchesPlayed = profile.totalMatchesPlayed
+                        )
+                        if (!cloudPrefsHydrated) {
+                            cloudPrefsHydrated = true
+                            val cloudLang = AppLanguage.fromCode(profile.language)
+                            val cloudDiff = AiDifficulty.fromKey(profile.aiDifficulty)
+                            store.saveLanguageCode(cloudLang.code)
+                            store.saveDarkTheme(profile.darkTheme)
+                            store.saveSoundEnabled(profile.soundEnabled)
+                            store.saveTabletopMode(profile.tabletopMode)
+                            store.saveAiDifficulty(cloudDiff)
+                            soundEngine.enabled = profile.soundEnabled
+                            _uiState.update { current ->
+                                current.copy(
+                                    language = cloudLang,
+                                    isDarkTheme = profile.darkTheme,
+                                    soundEnabled = profile.soundEnabled,
+                                    tabletopMode = profile.tabletopMode,
+                                    aiDifficulty = cloudDiff
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Merge cloud high scores down AND push any higher local scores (e.g. from guest play) up once
             viewModelScope.launch {
                 cloudHighScoresState.collect { state ->
                     if (state is CloudUiState.Success) {
+                        val cloudByKey = state.data.associateBy { it.gameKey }
                         _uiState.update { current ->
                             val merged = current.highScores.toMutableMap()
                             var changed = false
@@ -194,6 +241,22 @@ class PartyViewModel(
                                 }
                             }
                             if (changed) current.copy(highScores = merged) else current
+                        }
+
+                        if (!localScoresPushed) {
+                            localScoresPushed = true
+                            val localScores = store.loadHighScores()
+                            val diffKey = _uiState.value.aiDifficulty.storageKey
+                            localScores.forEach { (gameType, localBest) ->
+                                val cloudBest = cloudByKey[gameType.storageKey]?.score ?: 0L
+                                if (localBest > 0 && localBest.toLong() > cloudBest) {
+                                    cloudRepository.syncHighScoreIfBetter(
+                                        gameKey = gameType.storageKey,
+                                        score = localBest.toLong(),
+                                        difficulty = diffKey
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -748,7 +811,9 @@ class PartyViewModel(
         fun factory(
             databaseId: String?,
             userId: String?,
-            userDisplayName: String
+            userDisplayName: String,
+            userEmail: String = "",
+            userPhotoUrl: String = ""
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY]) {
@@ -763,7 +828,9 @@ class PartyViewModel(
                     application = app,
                     cloudRepository = repo,
                     currentUserId = userId.orEmpty(),
-                    userDisplayName = userDisplayName
+                    userDisplayName = userDisplayName,
+                    userEmail = userEmail,
+                    userPhotoUrl = userPhotoUrl
                 )
             }
         }

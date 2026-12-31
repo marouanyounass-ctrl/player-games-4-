@@ -162,6 +162,19 @@ class CloudSyncRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(payload).await()
+            } else {
+                val existingName = existing.getString("displayName").orEmpty().trim()
+                val incomingName = displayName.trim().take(60)
+                if ((existingName.isBlank() || existingName == "Player") &&
+                    incomingName.isNotBlank() && incomingName != "Player"
+                ) {
+                    docRef.update(
+                        mapOf(
+                            "displayName" to incomingName,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

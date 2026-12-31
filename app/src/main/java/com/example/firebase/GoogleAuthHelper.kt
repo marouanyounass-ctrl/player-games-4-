@@ -9,13 +9,20 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialInterruptedException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -51,7 +58,11 @@ fun isFirebaseConfigured(context: Context): Boolean {
     }
 }
 
-private fun resolveWebClientId(context: Context): String? {
+/**
+ * Dynamically resolves R.string.default_web_client_id generated from app/google-services.json
+ * so builds without google-services.json still compile cleanly and fail gracefully at runtime.
+ */
+fun resolveWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier(
         "default_web_client_id",
         "string",
@@ -65,13 +76,71 @@ private fun resolveWebClientId(context: Context): String? {
     }
 }
 
+private fun formatCredentialError(error: Exception, isArabic: Boolean): String = when (error) {
+    is NoCredentialException -> if (isArabic) {
+        "لم يتم العثور على حساب Google متاح على هذا الجهاز. أضف حساب Google من إعدادات الجهاز ثم أعد المحاولة."
+    } else {
+        "No Google account was found on this device. Add a Google account in device settings and try again."
+    }
+
+    is GetCredentialProviderConfigurationException,
+    is GetCredentialUnsupportedException -> if (isArabic) {
+        "خدمة تسجيل الدخول عبر Google غير مدعومة أو تحتاج إلى تحديث خدمات Google Play على هذا الجهاز."
+    } else {
+        "Google Sign-In is unavailable or requires updated Google Play services on this device."
+    }
+
+    is GetCredentialInterruptedException -> if (isArabic) {
+        "تمت مقاطعة عملية تسجيل الدخول. يُرجى المحاولة مرة أخرى."
+    } else {
+        "Sign-in was interrupted. Please try again."
+    }
+
+    is FirebaseNetworkException -> if (isArabic) {
+        "تعذر الاتصال بالإنترنت. تحقق من الشبكة ثم أعد المحاولة."
+    } else {
+        "Network error. Please check your internet connection and try again."
+    }
+
+    is FirebaseAuthException -> if (isArabic) {
+        "فشلت المصادقة في Firebase (${error.errorCode}): ${error.localizedMessage ?: "يرجى المحاولة لاحقاً"}"
+    } else {
+        "Firebase authentication failed (${error.errorCode}): ${error.localizedMessage ?: "Please try again later."}"
+    }
+
+    is GetCredentialException -> {
+        val detail = error.errorMessage?.toString() ?: error.localizedMessage ?: error.type
+        if (isArabic) {
+            "تعذر الحصول على بيانات حساب Google ($detail)."
+        } else {
+            "Could not retrieve Google credentials ($detail)."
+        }
+    }
+
+    else -> {
+        val detail = error.localizedMessage?.takeIf { it.isNotBlank() }
+        if (isArabic) {
+            if (detail != null) "فشل تسجيل الدخول عبر Google: $detail"
+            else "حدث خطأ غير متوقع أثناء تسجيل الدخول عبر Google. يُرجى المحاولة مجدداً."
+        } else {
+            detail ?: "An unexpected error occurred during Google Sign-In. Please try again."
+        }
+    }
+}
+
+private fun formatCancellationMessage(isArabic: Boolean): String = if (isArabic) {
+    "تم إلغاء تسجيل الدخول أو أُغلقت نافذة اختيار الحساب. إذا أُلغي تلقائياً بعد اختيار الحساب، فتأكد من الاتصال بالإنترنت وتطابق بصمة SHA-1 في Firebase، أو اختر اللعب كضيف."
+} else {
+    "Google Sign-In was cancelled or dismissed. If it closed right after choosing an account, verify your internet connection and SHA-1 fingerprint in Firebase, or continue as guest."
+}
+
 /**
  * Silent auto sign-in using GetGoogleIdOption only (one credential option per request).
  */
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
-    onAuthSuccess: () -> Unit,
+    onAuthSuccess: (FirebaseUser) -> Unit,
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
@@ -79,8 +148,8 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    if (Firebase.auth.currentUser != null) {
-        onAuthSuccess()
+    Firebase.auth.currentUser?.let { existingUser ->
+        onAuthSuccess(existingUser)
         return
     }
     val activity = context.findActivity() ?: run {
@@ -105,8 +174,15 @@ fun attemptAutoSignIn(
             val credential = credentialManager.getCredential(activity, request).credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-                onAuthSuccess()
+                val authResult = Firebase.auth
+                    .signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
+                    .await()
+                val signedInUser = authResult.user ?: Firebase.auth.currentUser
+                if (signedInUser != null) {
+                    onAuthSuccess(signedInUser)
+                } else {
+                    onUnauthenticated()
+                }
             } else {
                 onUnauthenticated()
             }
@@ -120,25 +196,36 @@ fun attemptAutoSignIn(
 
 /**
  * Interactive Google Sign-In using GetSignInWithGoogleOption only (one credential option per request).
+ * Reports every failure and cancellation explicitly to the UI instead of failing silently.
  */
 fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
-    onAuthSuccess: () -> Unit,
+    isArabic: Boolean,
+    onAuthSuccess: (FirebaseUser) -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: (String) -> Unit = {}
 ) {
     if (!isFirebaseConfigured(context)) {
-        onAuthError("Firebase is not configured in this build")
+        onAuthError(
+            if (isArabic) "خدمة Firebase غير مهيّأة في هذه النسخة. يمكنك المتابعة كضيف."
+            else "Firebase is not configured in this build. You can continue as guest."
+        )
         return
     }
     val activity = context.findActivity() ?: run {
-        onAuthError("Unable to launch Google Sign-In without an Activity context")
+        onAuthError(
+            if (isArabic) "تعذر فتح نافذة تسجيل الدخول عبر Google. أعد تشغيل التطبيق وحاول مجدداً."
+            else "Unable to launch Google Sign-In without an active screen. Please restart the app and retry."
+        )
         return
     }
     val clientId = resolveWebClientId(context) ?: run {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
+        onAuthError(
+            if (isArabic) "إعدادات تسجيل الدخول ناقصة (default_web_client_id غير موجود في google-services.json)."
+            else "Google Sign-In configuration missing: default_web_client_id not found in google-services.json."
+        )
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -151,19 +238,32 @@ fun onGoogleSignInClicked(
             val credential = credentialManager.getCredential(activity, request).credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-                onAuthSuccess()
+                val authResult = Firebase.auth
+                    .signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
+                    .await()
+                val signedInUser = authResult.user ?: Firebase.auth.currentUser
+                if (signedInUser != null) {
+                    onAuthSuccess(signedInUser)
+                } else {
+                    onAuthError(
+                        if (isArabic) "تم التحقق من الحساب ولكن لم يتم استلام بيانات المستخدم من Firebase."
+                        else "Google account verified, but Firebase did not return a user profile."
+                    )
+                }
             } else {
-                onAuthError("Unexpected credential type")
+                onAuthError(
+                    if (isArabic) "نوع بيانات الاعتماد المستلمة من Google غير متوقع (${credential.type})."
+                    else "Unexpected credential type returned from Google (${credential.type})."
+                )
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            onAuthCancelled(formatCancellationMessage(isArabic))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed")
+            onAuthError(formatCredentialError(e, isArabic))
         }
     }
 }
