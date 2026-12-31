@@ -1,0 +1,838 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.R
+import androidx.compose.material.icons.rounded.SmartToy
+import com.example.model.AiDifficulty
+import com.example.model.GameType
+import com.example.model.LocalStrings
+import com.example.model.PartyUiState
+import com.example.model.PlayerId
+import com.example.model.TournamentFormat
+import com.example.ui.components.ArcadeBackdrop
+import com.example.ui.theme.ArcadeBgDeep
+import com.example.ui.theme.ArcadeGold
+import com.example.ui.theme.LocalIsDarkTheme
+
+@Composable
+fun MainMenuScreen(
+    uiState: PartyUiState,
+    onSelectPlayerCount: (Int) -> Unit,
+    onSelectAiDifficulty: (AiDifficulty) -> Unit,
+    onSelectTournamentFormat: (TournamentFormat) -> Unit,
+    onStartGame: (GameType) -> Unit,
+    onToggleTabletop: () -> Unit,
+    onOpenMusic: () -> Unit,
+    onOpenAccessories: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onResetWins: () -> Unit
+) {
+    val s = LocalStrings.current
+    val cs = MaterialTheme.colorScheme
+    val scrollState = rememberScrollState()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        ArcadeBackdrop()
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 580.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Header Row with Music & Settings buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val logoFallback = if (LocalInspectionMode.current) {
+                        painterResource(R.drawable.party_launcher_art_1798656251613)
+                    } else null
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .shadow(8.dp, RoundedCornerShape(14.dp), spotColor = PlayerId.BLUE.color)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(PlayerId.RED.color, PlayerId.BLUE.color)
+                                    )
+                                )
+                                .border(1.5.dp, Color.White.copy(alpha = 0.75f), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SportsEsports,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            AsyncImage(
+                                model = R.drawable.party_launcher_art_1798656251613,
+                                contentDescription = s.appName,
+                                placeholder = logoFallback,
+                                error = logoFallback,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = s.appName,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = cs.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = s.appSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.surface,
+                            border = BorderStroke(1.2.dp, if (uiState.musicPlaying) ArcadeGold else cs.outline),
+                            shadowElevation = 2.dp
+                        ) {
+                            IconButton(
+                                onClick = onOpenMusic,
+                                modifier = Modifier.testTag("menu_music_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MusicNote,
+                                    contentDescription = s.cdMusic,
+                                    tint = if (uiState.musicPlaying) ArcadeGold else cs.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.surface,
+                            border = BorderStroke(1.2.dp, GameType.SUMO.accent.copy(alpha = 0.72f)),
+                            shadowElevation = 2.dp
+                        ) {
+                            IconButton(
+                                onClick = onOpenAccessories,
+                                modifier = Modifier
+                                    .testTag("menu_accessories_button")
+                                    .semantics { contentDescription = s.cdAccessories }
+                            ) {
+                                Text(
+                                    text = "🎭",
+                                    fontSize = 20.sp
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = cs.surface,
+                            border = BorderStroke(1.2.dp, cs.primary.copy(alpha = 0.65f)),
+                            shadowElevation = 2.dp
+                        ) {
+                            IconButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.testTag("menu_settings_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = s.cdSettings,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Hero Banner Artwork
+                val previewPainter = if (LocalInspectionMode.current) {
+                    painterResource(R.drawable.img_party_hero_1798656251028)
+                } else null
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 7.8f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(1.5.dp, cs.outline, RoundedCornerShape(24.dp))
+                        .shadow(14.dp, RoundedCornerShape(24.dp))
+                ) {
+                    AsyncImage(
+                        model = R.drawable.img_party_hero_1798656251028,
+                        contentDescription = s.appName,
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.Transparent, Color(0xCC090C1C))
+                                )
+                            )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PlayerId.entries.forEach { p ->
+                            val isActive = if (uiState.playerCount == 1) p == PlayerId.RED else p.index < uiState.playerCount
+                            Box(
+                                modifier = Modifier
+                                    .size(if (isActive) 14.dp else 10.dp)
+                                    .clip(CircleShape)
+                                    .background(p.color.copy(alpha = if (isActive) 1f else 0.35f))
+                                    .border(1.5.dp, if (isActive) Color.White else Color.Transparent, CircleShape)
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (uiState.playerCount == 1) s.soloVsBots else s.multiplayerLocal,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Player Count Selector Card (1P, 2P, 3P, 4P)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = cs.surface,
+                    border = BorderStroke(1.dp, cs.outline),
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = s.choosePlayers,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = cs.onSurface
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = cs.surfaceVariant
+                            ) {
+                                Text(
+                                    text = if (uiState.tabletopMode) "${s.tabletopMode} ✓" else s.tabletopMode,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (uiState.tabletopMode) cs.primary else cs.onSurfaceVariant,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable { onToggleTabletop() }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            (1..4).forEach { count ->
+                                val selected = uiState.playerCount == count
+                                val pillColor = PlayerId.fromIndex(count - 1).color
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (selected) pillColor else cs.surfaceVariant,
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(54.dp)
+                                        .clickable { onSelectPlayerCount(count) }
+                                        .testTag("player_count_${count}p")
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = "${count}P",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = if (selected) ArcadeBgDeep else cs.onSurface,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            repeat(count) { dotIdx ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (selected) ArcadeBgDeep.copy(alpha = 0.7f)
+                                                            else PlayerId.fromIndex(dotIdx).color
+                                                        )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Clear AI Difficulty selector when playing 1P vs bots
+                        if (uiState.playerCount == 1) {
+                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SmartToy,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = s.aiDifficultyLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AiDifficulty.entries.forEach { diff ->
+                                    val selected = uiState.aiDifficulty == diff
+                                    val pillAccent = when (diff) {
+                                        AiDifficulty.EASY -> Color(0xFF00E676)
+                                        AiDifficulty.MEDIUM -> Color(0xFFFFCA28)
+                                        AiDifficulty.HARD -> Color(0xFFFF4D6D)
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) pillAccent else cs.surfaceVariant,
+                                        border = BorderStroke(
+                                            width = if (selected) 2.dp else 1.dp,
+                                            color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clickable { onSelectAiDifficulty(diff) }
+                                            .testTag("menu_diff_${diff.storageKey}")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = s.difficultyLabel(diff),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (selected) ArcadeBgDeep else cs.onSurface,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Tournament Format Selector (Single Round, 3 Rounds, 5 Rounds)
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = null,
+                                tint = ArcadeGold,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = s.matchModeLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TournamentFormat.entries.forEach { fmt ->
+                                val selected = uiState.tournamentFormat == fmt
+                                val label = when (fmt) {
+                                    TournamentFormat.SINGLE -> s.modeSingle
+                                    TournamentFormat.BEST_OF_3 -> s.modeRounds3
+                                    TournamentFormat.BEST_OF_5 -> s.modeRounds5
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) ArcadeGold else cs.surfaceVariant,
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clickable { onSelectTournamentFormat(fmt) }
+                                        .testTag("menu_mode_${fmt.storageKey}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = if (fmt.totalRounds > 1) "🏆 $label" else label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) ArcadeBgDeep else cs.onSurface,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Session Scoreboard Trophy Strip
+                if (uiState.sessionWins.values.sum() > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = cs.surface,
+                        border = BorderStroke(1.dp, ArcadeGold.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = null,
+                                tint = ArcadeGold,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                PlayerId.entries.forEach { p ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(p.color)
+                                        )
+                                        Text(
+                                            text = "${s.playerDisplayName(p, uiState.customPlayerNames)}: ${uiState.sessionWins[p] ?: 0}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 66.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = onResetWins,
+                                modifier = Modifier.testTag("reset_wins_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = s.resetScores,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4 Game Cards
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GameSelectionCard(
+                            gameType = GameType.SNAKE,
+                            bestScore = uiState.highScores[GameType.SNAKE] ?: 0,
+                            showBest = uiState.playerCount == 1,
+                            onClick = { onStartGame(GameType.SNAKE) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GameSelectionCard(
+                            gameType = GameType.SUMO,
+                            bestScore = uiState.highScores[GameType.SUMO] ?: 0,
+                            showBest = uiState.playerCount == 1,
+                            onClick = { onStartGame(GameType.SUMO) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GameSelectionCard(
+                            gameType = GameType.TAP_RACE,
+                            bestScore = uiState.highScores[GameType.TAP_RACE] ?: 0,
+                            showBest = uiState.playerCount == 1,
+                            onClick = { onStartGame(GameType.TAP_RACE) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GameSelectionCard(
+                            gameType = GameType.TERRITORY_PAINT,
+                            bestScore = uiState.highScores[GameType.TERRITORY_PAINT] ?: 0,
+                            showBest = uiState.playerCount == 1,
+                            onClick = { onStartGame(GameType.TERRITORY_PAINT) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GameSelectionCard(
+                            gameType = GameType.TABLE_HOCKEY,
+                            bestScore = uiState.highScores[GameType.TABLE_HOCKEY] ?: 0,
+                            showBest = uiState.playerCount == 1,
+                            onClick = { onStartGame(GameType.TABLE_HOCKEY) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GameSelectionCard(
+                            gameType = GameType.CHICKEN_STEAL,
+                            bestScore = uiState.highScores[GameType.CHICKEN_STEAL] ?: 0,
+                            showBest = uiState.playerCount == 1,
+                            onClick = { onStartGame(GameType.CHICKEN_STEAL) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameSelectionCard(
+    gameType: GameType,
+    bestScore: Int,
+    showBest: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val s = LocalStrings.current
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalIsDarkTheme.current
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = cs.surface,
+        border = BorderStroke(1.5.dp, gameType.accent.copy(alpha = 0.6f)),
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .clickable { onClick() }
+            .testTag("game_card_${gameType.storageKey}")
+    ) {
+        Column(
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(gameType.accent.copy(alpha = if (isDark) 0.16f else 0.12f), cs.surface)
+                    )
+                )
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(66.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isDark) ArcadeBgDeep.copy(alpha = 0.72f) else Color(0xFF1A2044).copy(alpha = 0.90f)),
+                contentAlignment = Alignment.Center
+            ) {
+                GameMiniArt(gameType = gameType)
+            }
+
+            Text(
+                text = s.gameTitles[gameType].orEmpty(),
+                style = MaterialTheme.typography.titleLarge,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = s.gameDescs[gameType].orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.height(38.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showBest && bestScore > 0) {
+                    Text(
+                        text = "★ $bestScore",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ArcadeGold,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Spacer(Modifier.width(4.dp))
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = gameType.accent
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = s.actionPlay,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ArcadeBgDeep
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = ArcadeBgDeep,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameMiniArt(gameType: GameType) {
+    Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        when (gameType) {
+            GameType.SNAKE -> {
+                val path = Path().apply {
+                    moveTo(w * 0.14f, h * 0.72f)
+                    lineTo(w * 0.36f, h * 0.72f)
+                    lineTo(w * 0.36f, h * 0.32f)
+                    lineTo(w * 0.68f, h * 0.32f)
+                }
+                drawPath(
+                    path = path,
+                    color = Color(0xFF00E676),
+                    style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawCircle(Color(0xFF00E676), radius = 7.dp.toPx(), center = Offset(w * 0.68f, h * 0.32f))
+                drawCircle(Color(0xFF070914), radius = 2.dp.toPx(), center = Offset(w * 0.70f, h * 0.28f))
+                drawCircle(Color(0xFFFF3B5C), radius = 5.dp.toPx(), center = Offset(w * 0.85f, h * 0.56f))
+            }
+            GameType.SUMO -> {
+                val rr = h * 0.50f
+                // Mini sandy dohyo floor
+                drawCircle(Color(0xFFDFBE84), radius = rr, center = Offset(cx, cy))
+                drawCircle(Color(0xFFF5DE9A), radius = rr, center = Offset(cx, cy), style = Stroke(width = 3.5.dp.toPx()))
+                drawCircle(Color(0x88FFFFFF), radius = rr * 0.36f, center = Offset(cx, cy), style = Stroke(width = 1.5.dp.toPx()))
+                // Two cute mini wrestlers facing off
+                val r1 = Offset(cx - 14.dp.toPx(), cy + 1.dp.toPx())
+                val r2 = Offset(cx + 14.dp.toPx(), cy - 1.dp.toPx())
+                drawCircle(Color(0xFFF1B98F), radius = 10.dp.toPx(), center = r1)
+                drawCircle(Color(0xFFFF3B5C), radius = 10.dp.toPx(), center = r1, style = Stroke(width = 2.5.dp.toPx()))
+                drawCircle(Color(0xFF1F1A24), radius = 4.5.dp.toPx(), center = Offset(r1.x - 1.5.dp.toPx(), r1.y))
+                drawCircle(Color(0xFFF1B98F), radius = 10.dp.toPx(), center = r2)
+                drawCircle(Color(0xFF29B6F6), radius = 10.dp.toPx(), center = r2, style = Stroke(width = 2.5.dp.toPx()))
+                drawCircle(Color(0xFF1F1A24), radius = 4.5.dp.toPx(), center = Offset(r2.x + 1.5.dp.toPx(), r2.y))
+                // Clash spark
+                drawCircle(Color(0xFFFFE57F), radius = 3.8.dp.toPx(), center = Offset(cx, cy))
+            }
+            GameType.TERRITORY_PAINT -> {
+                val cols = 4
+                val rows = 3
+                val cw = (w * 0.72f) / cols
+                val ch = (h * 0.78f) / rows
+                val ox = w * 0.14f
+                val oy = h * 0.11f
+                val palette = listOf(
+                    Color(0xFFFF3B5C), Color(0xFFFF3B5C), Color(0xFF29B6F6), Color(0xFF29B6F6),
+                    Color(0xFFFF3B5C), Color(0xFF00E676), Color(0xFF00E676), Color(0xFF29B6F6),
+                    Color(0xFFFFD54F), Color(0xFFFFD54F), Color(0xFF00E676), Color(0xFFFFD54F)
+                )
+                for (r in 0 until rows) {
+                    for (c in 0 until cols) {
+                        drawRoundRect(
+                            color = palette[r * cols + c].copy(alpha = 0.88f),
+                            topLeft = Offset(ox + c * cw + 2.dp.toPx(), oy + r * ch + 2.dp.toPx()),
+                            size = Size(cw - 4.dp.toPx(), ch - 4.dp.toPx()),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
+                    }
+                }
+                drawCircle(Color.White, radius = 6.dp.toPx(), center = Offset(cx, cy))
+            }
+            GameType.TAP_RACE -> {
+                val barH = 9.dp.toPx()
+                val startX = w * 0.12f
+                val maxW = w * 0.68f
+                val ys = listOf(h * 0.24f, h * 0.50f, h * 0.76f)
+                val colors = listOf(Color(0xFFFF3B5C), Color(0xFF29B6F6), Color(0xFFFFD54F))
+                val fracs = listOf(0.84f, 0.58f, 0.42f)
+                ys.forEachIndexed { idx, y ->
+                    drawRoundRect(
+                        color = Color(0x22FFFFFF),
+                        topLeft = Offset(startX, y - barH / 2f),
+                        size = Size(maxW, barH),
+                        cornerRadius = CornerRadius(barH / 2f)
+                    )
+                    drawRoundRect(
+                        color = colors[idx],
+                        topLeft = Offset(startX, y - barH / 2f),
+                        size = Size(maxW * fracs[idx], barH),
+                        cornerRadius = CornerRadius(barH / 2f)
+                    )
+                }
+                drawLine(Color.White, Offset(startX + maxW + 6.dp.toPx(), h * 0.12f), Offset(startX + maxW + 6.dp.toPx(), h * 0.88f), 3.dp.toPx())
+            }
+            GameType.TABLE_HOCKEY -> {
+                drawLine(Color(0x5500E5FF), Offset(cx, h * 0.08f), Offset(cx, h * 0.92f), 2.dp.toPx())
+                drawCircle(Color(0x4400E5FF), radius = h * 0.30f, center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
+                drawCircle(Color(0xFFFF3B5C), radius = 10.dp.toPx(), center = Offset(w * 0.22f, cy))
+                drawCircle(Color.White, radius = 4.5.dp.toPx(), center = Offset(w * 0.22f, cy))
+                drawCircle(Color(0xFF29B6F6), radius = 10.dp.toPx(), center = Offset(w * 0.78f, cy))
+                drawCircle(Color.White, radius = 4.5.dp.toPx(), center = Offset(w * 0.78f, cy))
+                drawCircle(Color(0xFF00E5FF), radius = 6.dp.toPx(), center = Offset(cx + 4.dp.toPx(), cy - 6.dp.toPx()))
+            }
+            GameType.CHICKEN_STEAL -> {
+                // Golden center pen
+                drawCircle(Color(0x33FFB300), radius = h * 0.44f, center = Offset(cx, cy))
+                drawCircle(Color(0xFFFFB300), radius = h * 0.44f, center = Offset(cx, cy), style = Stroke(2.dp.toPx()))
+                // Cute golden chicks inside
+                listOf(
+                    Offset(cx - 7.dp.toPx(), cy - 4.dp.toPx()),
+                    Offset(cx + 6.dp.toPx(), cy + 5.dp.toPx()),
+                    Offset(cx + 4.dp.toPx(), cy - 7.dp.toPx())
+                ).forEach { cPos ->
+                    drawCircle(Color(0xFFFFE57F), radius = 5.5.dp.toPx(), center = cPos)
+                    drawCircle(Color(0xFFFF6D3A), radius = 2.dp.toPx(), center = Offset(cPos.x + 4.dp.toPx(), cPos.y))
+                }
+                // Corner stashes
+                drawCircle(Color(0xFFFF3B5C), radius = 7.dp.toPx(), center = Offset(w * 0.16f, h * 0.78f))
+                drawCircle(Color(0xFF29B6F6), radius = 7.dp.toPx(), center = Offset(w * 0.84f, h * 0.22f))
+            }
+        }
+    }
+}

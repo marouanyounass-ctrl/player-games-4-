@@ -1,0 +1,69 @@
+<resources>
+    <string name="app_name">Player Games 4</string>
+    <string name="app_subtitle">ألعاب جماعية سريعة دون إنترنت</string>
+    <string name="choose_players">عدد اللاعبين</string>
+    <string name="solo_vs_bots">ضد 3 بوتات ذكية</string>
+    <string name="multiplayer_local">تحدي على شاشة واحدة</string>
+    <string name="tabletop_mode">وضع الطاولة</string>
+    <string name="sound_effects">الأصوات</string>
+    <string name="reset_scores">تصفير النقاط</string>
+    <string name="best_score">أعلى نتيجة</string>
+    <string name="wins_label">فوز</string>
+    <string name="points_label">نقطة</string>
+
+    <string name="player_red">الأحمر</string>
+    <string name="player_blue">الأزرق</string>
+    <string name="player_green">الأخضر</string>
+    <string name="player_yellow">الأصفر</string>
+    <string name="bot_tag">بوت</string>
+
+    <string name="welcome_heading">أهلاً بكم في عالم التحدي</string>
+    <string name="welcome_subtitle">ألعاب جماعية سريعة • 1 إلى 4 لاعبين بدون إنترنت</string>
+    <string name="welcome_cta">ابدأ الآن</string>
+
+    <string name="music_title">الموسيقى المولّدة</string>
+    <string name="music_playing">قيد التشغيل</string>
+    <string name="music_paused">متوقفة مؤقتاً</string>
+    <string name="cd_music_toggle">إعدادات وتشغيل الموسيقى</string>
+    <string name="cd_close">إغلاق</string>
+
+    <string name="game_snake_title">الثعبان الجماعي</string>
+    <string name="game_snake_desc">ساحة واسعة وحركة سلسة بالإيماءات</string>
+    <string name="game_sumo_title">حلبة السومو</string>
+    <string name="game_sumo_desc">ادفع خصومك خارج الحلبة المتقلصة</string>
+    <string name="game_paint_title">حرب المساحات</string>
+    <string name="game_paint_desc">لوّن أكبر مساحة وسرق مناطق خصومك</string>
+    <string name="game_race_title">سباق النقر السريع</string>
+    <string name="game_race_desc">انقر بسرعة واصنع الفوز قبل الجميع</string>
+    <string name="game_hockey_title">هوكي الطاولة</string>
+    <string name="game_hockey_desc">سجّل الأهداف بدفع القرص بمضربك</string>
+    <string name="game_chicken_title">سرقة الدجاج</string>
+    <string name="game_chicken_desc">التقط الدجاج من الوسط واخطف من خصومك</string>
+    <string name="paint_hint">اسحب بإصبعك داخل منطقتك لتلوين الأرضية وسرقة المساحات 🎨</string>
+
+    <string name="action_play">العب</string>
+    <string name="action_replay">إعادة اللعب</string>
+    <string name="action_home">القائمة الرئيسية</string>
+    <string name="action_next_game">اللعبة التالية</string>
+    <string name="action_go">انطلق!</string>
+    <string name="action_jump">اقفز</string>
+    <string name="action_swap">بدّل</string>
+    <string name="action_dash">دفع</string>
+    <string name="action_tap_fast">اضغط!</string>
+
+    <string name="winner_title">الفائز بالجولة</string>
+    <string name="draw_title">تعادل!</string>
+    <string name="round_over">انتهت الجولة</string>
+    <string name="eliminated">خرج</string>
+    <string name="time_left">الوقت</string>
+
+    <string name="cd_home">العودة للقائمة الرئيسية</string>
+    <string name="cd_restart">إعادة تشغيل الجولة</string>
+    <string name="cd_sound_toggle">تشغيل أو كتم الصوت</string>
+    <string name="cd_tabletop_toggle">تفعيل أو إيقاف تدوير اللاعبين بالجهة المقابلة</string>
+    <string name="cd_hero_banner">بانر ألعاب تحدي الأربعة</string>
+    <string name="cd_up">أعلى</string>
+    <string name="cd_down">أسفل</string>
+    <string name="cd_left">يسار</string>
+    <string name="cd_right">يمين</string>
+</resources>

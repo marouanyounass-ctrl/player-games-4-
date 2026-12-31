@@ -1,0 +1,6 @@
+{
+  "name": "Player Games 4",
+  "description": "Fast offline multiplayer party games for 1 to 4 players on one screen: Snake Battle, Sumo Bumper, Territory Paint, Tap Race, Table Hockey, and Chicken Steal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
