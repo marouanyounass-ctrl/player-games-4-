@@ -90,7 +90,8 @@ fun MainMenuScreen(
     onOpenSettings: () -> Unit,
     onResetWins: () -> Unit,
     cloudUserLabel: String? = null,
-    isGuest: Boolean = false
+    isGuest: Boolean = false,
+    showSignInAction: Boolean = isGuest
 ) {
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
@@ -242,7 +243,10 @@ fun MainMenuScreen(
                         .fillMaxWidth()
                         .height(48.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenCloudHistory() }
+                        .then(
+                            if (!isGuest || showSignInAction) Modifier.clickable { onOpenCloudHistory() }
+                            else Modifier
+                        )
                         .testTag("menu_cloud_history_button")
                 ) {
                     Row(
@@ -273,12 +277,14 @@ fun MainMenuScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = if (isGuest) s.signInWithGoogle else s.cloudSyncedLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = stripColor,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        if (!isGuest || showSignInAction) {
+                            Text(
+                                text = if (isGuest) s.signInWithGoogle else s.cloudSyncedLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = stripColor,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
 

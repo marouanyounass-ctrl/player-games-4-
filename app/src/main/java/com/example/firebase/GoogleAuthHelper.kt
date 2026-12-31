@@ -14,6 +14,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -42,6 +43,14 @@ fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
+fun isFirebaseConfigured(context: Context): Boolean {
+    return try {
+        FirebaseApp.getApps(context.applicationContext).isNotEmpty()
+    } catch (_: Exception) {
+        false
+    }
+}
+
 private fun resolveWebClientId(context: Context): String? {
     val resId = context.resources.getIdentifier(
         "default_web_client_id",
@@ -66,6 +75,10 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
+    if (!isFirebaseConfigured(context)) {
+        onUnauthenticated()
+        return
+    }
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
         return
@@ -116,6 +129,10 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
+    if (!isFirebaseConfigured(context)) {
+        onAuthError("Firebase is not configured in this build")
+        return
+    }
     val activity = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In without an Activity context")
         return
@@ -155,10 +172,12 @@ fun onGoogleSignInClicked(
  * Safe sign-out: clears Credential Manager state before signing out inside NonCancellable.
  */
 fun signOutFromFirebase(
+    context: Context,
     credentialManager: CredentialManager,
     scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {}
 ) {
+    val appContext = context.applicationContext
     scope.launch {
         withContext(NonCancellable) {
             try {
@@ -166,7 +185,13 @@ fun signOutFromFirebase(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                try {
+                    if (isFirebaseConfigured(appContext)) {
+                        Firebase.auth.signOut()
+                    }
+                } catch (e: Exception) {
+                    Log.w("Auth", "Failed to sign out from Firebase: ${e.message}")
+                }
                 onSignOutComplete()
             }
         }

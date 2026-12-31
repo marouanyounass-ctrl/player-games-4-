@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.HighScoreStore
 import com.example.firebase.authStateFlow
+import com.example.firebase.isFirebaseConfigured
 import com.example.firebase.signOutFromFirebase
 import com.example.model.AppLanguage
 import com.example.model.AppScreen
@@ -58,28 +59,45 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val currentUser by Firebase.auth.authStateFlow()
-                .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
-            var guestMode by remember { mutableStateOf(false) }
-
-            val user = currentUser
-            LaunchedEffect(user) {
-                if (user != null) {
-                    guestMode = false
-                }
-            }
-
-            if (user == null && !guestMode) {
-                UnauthenticatedShell(onPlayAsGuest = { guestMode = true })
-            } else {
-                val scopeKey = user?.uid ?: "guest_local"
-                key(scopeKey) {
+            val firebaseAvailable = remember { isFirebaseConfigured(applicationContext) }
+            if (!firebaseAvailable) {
+                key("guest_offline") {
                     AuthenticatedAppShell(
-                        user = user,
-                        onRequestSignIn = { guestMode = false }
+                        user = null,
+                        firebaseAvailable = false,
+                        onRequestSignIn = {}
                     )
                 }
+            } else {
+                FirebaseAwareRoot()
             }
+        }
+    }
+}
+
+@Composable
+private fun FirebaseAwareRoot() {
+    val currentUser by Firebase.auth.authStateFlow()
+        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    var guestMode by remember { mutableStateOf(false) }
+
+    val user = currentUser
+    LaunchedEffect(user) {
+        if (user != null) {
+            guestMode = false
+        }
+    }
+
+    if (user == null && !guestMode) {
+        UnauthenticatedShell(onPlayAsGuest = { guestMode = true })
+    } else {
+        val scopeKey = user?.uid ?: "guest_local"
+        key(scopeKey) {
+            AuthenticatedAppShell(
+                user = user,
+                firebaseAvailable = true,
+                onRequestSignIn = { guestMode = false }
+            )
         }
     }
 }
@@ -114,10 +132,11 @@ private fun UnauthenticatedShell(onPlayAsGuest: () -> Unit) {
 @Composable
 private fun AuthenticatedAppShell(
     user: FirebaseUser?,
+    firebaseAvailable: Boolean,
     onRequestSignIn: () -> Unit
 ) {
     val context = LocalContext.current
-    val isGuest = user == null
+    val isGuest = user == null || !firebaseAvailable
     val databaseId = remember(context, isGuest) {
         if (isGuest) null
         else {
@@ -164,6 +183,7 @@ private fun AuthenticatedAppShell(
         viewModel.closeSettingsDialog()
         viewModel.closeCloudHistoryDialog()
         signOutFromFirebase(
+            context = context,
             credentialManager = credentialManager,
             scope = scope
         )
@@ -193,13 +213,18 @@ private fun AuthenticatedAppShell(
                             onOpenMusic = viewModel::openMusicDialog,
                             onOpenAccessories = viewModel::openAccessoriesDialog,
                             onOpenCloudHistory = {
-                                if (isGuest) onRequestSignIn() else viewModel.openCloudHistoryDialog()
+                                if (isGuest) {
+                                    if (firebaseAvailable) onRequestSignIn()
+                                } else {
+                                    viewModel.openCloudHistoryDialog()
+                                }
                             },
                             onOpenSettings = viewModel::openSettingsDialog,
                             onResetWins = viewModel::resetSessionWins,
                             cloudUserLabel = user?.displayName?.ifBlank { null }
                                 ?: user?.email?.ifBlank { null },
-                            isGuest = isGuest
+                            isGuest = isGuest,
+                            showSignInAction = isGuest && firebaseAvailable
                         )
                     }
 
@@ -383,10 +408,12 @@ private fun AuthenticatedAppShell(
                         userDisplayName = user?.displayName,
                         userEmail = user?.email,
                         isGuest = isGuest,
-                        onRequestSignIn = {
-                            viewModel.closeSettingsDialog()
-                            onRequestSignIn()
-                        },
+                        onRequestSignIn = if (isGuest && firebaseAvailable) {
+                            {
+                                viewModel.closeSettingsDialog()
+                                onRequestSignIn()
+                            }
+                        } else null,
                         onSignOut = if (isGuest) null else performSignOut,
                         onDismiss = viewModel::closeSettingsDialog
                     )
