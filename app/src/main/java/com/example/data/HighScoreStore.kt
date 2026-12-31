@@ -70,6 +70,16 @@ class HighScoreStore(context: Context) {
         prefs.edit().putBoolean("sound_enabled", enabled).apply()
     }
 
+    fun loadMusicEnabled(): Boolean = prefs.getBoolean("music_enabled", true)
+    fun saveMusicEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("music_enabled", enabled).apply()
+    }
+
+    fun loadVibrationEnabled(): Boolean = prefs.getBoolean("vibration_enabled", true)
+    fun saveVibrationEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("vibration_enabled", enabled).apply()
+    }
+
     fun loadTabletopMode(): Boolean = prefs.getBoolean("tabletop_mode", true)
     fun saveTabletopMode(enabled: Boolean) {
         prefs.edit().putBoolean("tabletop_mode", enabled).apply()
@@ -246,6 +256,8 @@ class HighScoreStore(context: Context) {
         raceStyles: Map<PlayerId, RaceStyle>,
         paintStyles: Map<PlayerId, PaintStyle>,
         hockeyStyles: Map<PlayerId, HockeyStyle>,
+        musicEnabled: Boolean = loadMusicEnabled(),
+        vibrationEnabled: Boolean = loadVibrationEnabled(),
         updatedAtMs: Long = loadLocalStateUpdatedAtMs(),
         commitSync: Boolean = false
     ) {
@@ -256,6 +268,8 @@ class HighScoreStore(context: Context) {
             .putString("lang_code", if (languageCode in setOf("ar", "en")) languageCode else "ar")
             .putBoolean("dark_theme", darkTheme)
             .putBoolean("sound_enabled", soundEnabled)
+            .putBoolean("music_enabled", musicEnabled)
+            .putBoolean("vibration_enabled", vibrationEnabled)
             .putBoolean("tabletop_mode", tabletopMode)
             .putLong("local_state_updated_at_ms", updatedAtMs.coerceAtLeast(0L))
 

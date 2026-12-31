@@ -729,15 +729,15 @@ fun SnakeBattleScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Top utility bar with prominent Home button on its own uncrowded row
-            Column(
+            // Single compact landscape top HUD: utility bar + player score chips
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 InGameUtilityBar(
                     soundEnabled = soundEnabled,
@@ -749,45 +749,20 @@ fun SnakeBattleScreen(
                     onToggleTabletop = onToggleTabletop
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = when (playerCount) {
-                        4 -> Arrangement.SpaceBetween
-                        else -> Arrangement.Center
-                    },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    when (playerCount) {
-                        3 -> {
-                            val g = snakes.firstOrNull { it.id == PlayerId.GREEN }
-                            if (g != null) SwipeZoneChip(g.id, styleFor(g.id), g.score, g.alive)
-                        }
-                        4 -> {
-                            val g = snakes.firstOrNull { it.id == PlayerId.GREEN }
-                            val y = snakes.firstOrNull { it.id == PlayerId.YELLOW }
-                            if (g != null) SwipeZoneChip(g.id, styleFor(g.id), g.score, g.alive)
-                            if (y != null) SwipeZoneChip(y.id, styleFor(y.id), y.score, y.alive)
-                        }
-                        2 -> {
-                            val b = snakes.firstOrNull { it.id == PlayerId.BLUE }
-                            if (b != null) SwipeZoneChip(b.id, styleFor(b.id), b.score, b.alive)
-                        }
-                        else -> {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                snakes.filter { it.isBot }.forEach { bot ->
-                                    SwipeZoneChip(bot.id, styleFor(bot.id), bot.score, bot.alive)
-                                }
-                            }
-                        }
+                    snakes.forEach { sn ->
+                        SwipeZoneChip(sn.id, styleFor(sn.id), sn.score, sn.alive)
                     }
                 }
             }
 
-            // Spacious extended Snake Arena maximizing screen real estate
+            // Spacious extended Snake Arena maximizing landscape real estate
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 6.dp),
+                    .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -957,26 +932,10 @@ fun SnakeBattleScreen(
 
                 Text(
                     text = s.snakeHint,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 2.dp)
                 )
-            }
-
-            // Bottom player chips (status only, NO D-Pad buttons)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = when (playerCount) {
-                    1, 2 -> Arrangement.Center
-                    else -> Arrangement.SpaceBetween
-                }
-            ) {
-                val r = snakes.firstOrNull { it.id == PlayerId.RED }
-                val b = snakes.firstOrNull { it.id == PlayerId.BLUE }
-                if (r != null) SwipeZoneChip(r.id, styleFor(r.id), r.score, r.alive)
-                if (playerCount >= 3 && b != null) SwipeZoneChip(b.id, styleFor(b.id), b.score, b.alive)
             }
         }
 

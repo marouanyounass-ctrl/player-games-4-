@@ -83,8 +83,31 @@ class SoundEngine(var enabled: Boolean = true) {
         stopAll()
         playSequence(
             "win",
-            listOf(523.0 to 80, 659.0 to 80, 784.0 to 80, 1046.0 to 190),
-            0.25,
+            listOf(
+                523.25 to 75,
+                659.25 to 75,
+                783.99 to 75,
+                1046.50 to 110,
+                783.99 to 65,
+                1046.50 to 270
+            ),
+            0.26,
+            minCooldownMs = 300,
+            force = true
+        )
+    }
+
+    fun playLose() {
+        stopAll()
+        playSequence(
+            "lose",
+            listOf(
+                392.00 to 115,
+                349.23 to 115,
+                311.13 to 140,
+                261.63 to 260
+            ),
+            0.21,
             minCooldownMs = 300,
             force = true
         )

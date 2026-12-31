@@ -26,8 +26,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -680,20 +682,22 @@ fun RoundResultOverlay(
                 .fillMaxSize()
                 .background(Color(0xB8070914))
                 .navigationBarsPadding()
-                .padding(20.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = cs.surface,
                 border = androidx.compose.foundation.BorderStroke(if (isTournamentDone) 3.5.dp else 2.5.dp, bannerColor),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 430.dp)
-                    .shadow(28.dp, RoundedCornerShape(28.dp), spotColor = bannerColor)
+                    .widthIn(max = 520.dp)
+                    .shadow(28.dp, RoundedCornerShape(26.dp), spotColor = bannerColor)
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (isTournament && tournamentState != null) {
@@ -707,15 +711,15 @@ fun RoundResultOverlay(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = ArcadeGold,
                                 fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
                             )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(6.dp))
                     }
 
                     Box(
                         modifier = Modifier
-                            .size(if (isTournamentDone) 78.dp else 64.dp)
+                            .size(if (isTournamentDone) 60.dp else 52.dp)
                             .clip(CircleShape)
                             .background(bannerColor.copy(alpha = 0.22f))
                             .border(2.5.dp, bannerColor, CircleShape),
@@ -725,11 +729,11 @@ fun RoundResultOverlay(
                             imageVector = Icons.Rounded.EmojiEvents,
                             contentDescription = if (isTournamentDone) s.tournamentChampionTitle else s.winnerTitle,
                             tint = bannerColor,
-                            modifier = Modifier.size(if (isTournamentDone) 46.dp else 36.dp)
+                            modifier = Modifier.size(if (isTournamentDone) 36.dp else 30.dp)
                         )
                     }
 
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
 
                     val headerText = when {
                         isTournamentDone && winner != null ->

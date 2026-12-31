@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -697,10 +698,10 @@ fun ChickenStealScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Top bar
+            // Single compact landscape top HUD: utility bar + player chick counters + timer pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -715,39 +716,25 @@ fun ChickenStealScreen(
                     onToggleSound = onToggleSound,
                     onToggleTabletop = onToggleTabletop
                 )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (timeLeft <= 8f) ArcadeDanger.copy(alpha = 0.25f) else cs.surface,
-                    border = BorderStroke(1.5.dp, if (timeLeft <= 8f) ArcadeDanger else ChickenAccent)
-                ) {
-                    Text(
-                        text = "⏱ ${timeLeft.roundToInt()}s",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (timeLeft <= 8f) ArcadeDanger else cs.onSurface,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
 
-            // Live Stash Counts with custom player names
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                runners.forEach { r ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = r.id.darkColor.copy(alpha = 0.85f),
-                        border = BorderStroke(1.5.dp, r.id.color),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    runners.forEach { r ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = r.id.darkColor.copy(alpha = 0.88f),
+                            border = BorderStroke(1.3.dp, r.id.color),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -755,21 +742,31 @@ fun ChickenStealScreen(
                                         .clip(CircleShape)
                                         .background(r.id.color)
                                 )
+                                Spacer(Modifier.size(4.dp))
                                 Text(
-                                    text = s.playerDisplayName(r.id, customNames),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ArcadeTextPrimary.copy(alpha = 0.9f),
+                                    text = "${s.playerDisplayName(r.id, customNames)} 🐔 ${r.stashCount}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ArcadeTextPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1
                                 )
                             }
-                            Text(
-                                text = "🐔 ${r.stashCount}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ArcadeTextPrimary,
-                                fontWeight = FontWeight.ExtraBold
-                            )
                         }
                     }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (timeLeft <= 8f) ArcadeDanger.copy(alpha = 0.25f) else cs.surface,
+                    border = BorderStroke(1.5.dp, if (timeLeft <= 8f) ArcadeDanger else ChickenAccent)
+                ) {
+                    Text(
+                        text = "⏱ ${timeLeft.roundToInt()}s",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (timeLeft <= 8f) ArcadeDanger else cs.onSurface,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
 

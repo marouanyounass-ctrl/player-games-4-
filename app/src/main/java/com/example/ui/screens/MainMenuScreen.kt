@@ -47,7 +47,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -85,6 +89,7 @@ import com.example.model.PartyUiState
 import com.example.model.PlayerId
 import com.example.model.TournamentFormat
 import com.example.ui.components.ArcadeBackdrop
+import com.example.ui.components.DriftingGameIconsBackdrop
 import com.example.ui.theme.ArcadeBgDeep
 import com.example.ui.theme.ArcadeGold
 import com.example.ui.theme.LocalIsDarkTheme
@@ -108,9 +113,11 @@ fun MainMenuScreen(
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
     val scrollState = rememberScrollState()
+    var pendingGameLaunch by remember { mutableStateOf<GameType?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         ArcadeBackdrop()
+        DriftingGameIconsBackdrop()
 
         Column(
             modifier = Modifier
@@ -123,8 +130,8 @@ fun MainMenuScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 580.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .widthIn(max = 920.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Header Row with Accessories & Settings buttons
                 Row(
@@ -285,13 +292,13 @@ fun MainMenuScreen(
                 // Swipeable Featured Games Carousel
                 FeaturedGamesCarousel(
                     uiState = uiState,
-                    onStartGame = onStartGame
+                    onStartGame = { game -> pendingGameLaunch = game }
                 )
 
-                // Player Count Selector Card (1P, 2P, 3P, 4P)
+                // Match Mode / Tournament Format Card (Single Round, 3 Rounds, 5 Rounds)
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = cs.surface,
+                    color = cs.surface.copy(alpha = 0.94f),
                     border = BorderStroke(1.dp, cs.outline),
                     shadowElevation = 2.dp,
                     modifier = Modifier.fillMaxWidth()
@@ -305,11 +312,22 @@ fun MainMenuScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = s.choosePlayers,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = cs.onSurface
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = ArcadeGold,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = s.matchModeLabel,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = cs.onSurface
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = cs.surfaceVariant
@@ -327,130 +345,6 @@ fun MainMenuScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            (1..4).forEach { count ->
-                                val selected = uiState.playerCount == count
-                                val pillColor = PlayerId.fromIndex(count - 1).color
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (selected) pillColor else cs.surfaceVariant,
-                                    border = BorderStroke(
-                                        width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(54.dp)
-                                        .clickable { onSelectPlayerCount(count) }
-                                        .testTag("player_count_${count}p")
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        Text(
-                                            text = "${count}P",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = if (selected) ArcadeBgDeep else cs.onSurface,
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            repeat(count) { dotIdx ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(5.dp)
-                                                        .clip(CircleShape)
-                                                        .background(
-                                                            if (selected) ArcadeBgDeep.copy(alpha = 0.7f)
-                                                            else PlayerId.fromIndex(dotIdx).color
-                                                        )
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Clear AI Difficulty selector when playing 1P vs bots
-                        if (uiState.playerCount == 1) {
-                            Spacer(Modifier.height(2.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SmartToy,
-                                    contentDescription = null,
-                                    tint = cs.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = s.aiDifficultyLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = cs.onSurfaceVariant
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                AiDifficulty.entries.forEach { diff ->
-                                    val selected = uiState.aiDifficulty == diff
-                                    val pillAccent = when (diff) {
-                                        AiDifficulty.EASY -> Color(0xFF00E676)
-                                        AiDifficulty.MEDIUM -> Color(0xFFFFCA28)
-                                        AiDifficulty.HARD -> Color(0xFFFF4D6D)
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (selected) pillAccent else cs.surfaceVariant,
-                                        border = BorderStroke(
-                                            width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .clickable { onSelectAiDifficulty(diff) }
-                                            .testTag("menu_diff_${diff.storageKey}")
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = s.difficultyLabel(diff),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = if (selected) ArcadeBgDeep else cs.onSurface,
-                                                fontWeight = FontWeight.ExtraBold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Tournament Format Selector (Single Round, 3 Rounds, 5 Rounds)
-                        Spacer(Modifier.height(2.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.EmojiEvents,
-                                contentDescription = null,
-                                tint = ArcadeGold,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = s.matchModeLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = cs.onSurfaceVariant
-                            )
-                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -554,7 +448,7 @@ fun MainMenuScreen(
                     }
                 }
 
-                // 4 Game Cards
+                // 6 Game Cards arranged in 2 wide landscape rows of 3
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -563,34 +457,22 @@ fun MainMenuScreen(
                         GameSelectionCard(
                             gameType = GameType.SNAKE,
                             bestScore = uiState.highScores[GameType.SNAKE] ?: 0,
-                            showBest = uiState.playerCount == 1,
-                            onClick = { onStartGame(GameType.SNAKE) },
+                            showBest = true,
+                            onClick = { pendingGameLaunch = GameType.SNAKE },
                             modifier = Modifier.weight(1f)
                         )
                         GameSelectionCard(
                             gameType = GameType.SUMO,
                             bestScore = uiState.highScores[GameType.SUMO] ?: 0,
-                            showBest = uiState.playerCount == 1,
-                            onClick = { onStartGame(GameType.SUMO) },
+                            showBest = true,
+                            onClick = { pendingGameLaunch = GameType.SUMO },
                             modifier = Modifier.weight(1f)
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
                         GameSelectionCard(
                             gameType = GameType.TAP_RACE,
                             bestScore = uiState.highScores[GameType.TAP_RACE] ?: 0,
-                            showBest = uiState.playerCount == 1,
-                            onClick = { onStartGame(GameType.TAP_RACE) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        GameSelectionCard(
-                            gameType = GameType.TERRITORY_PAINT,
-                            bestScore = uiState.highScores[GameType.TERRITORY_PAINT] ?: 0,
-                            showBest = uiState.playerCount == 1,
-                            onClick = { onStartGame(GameType.TERRITORY_PAINT) },
+                            showBest = true,
+                            onClick = { pendingGameLaunch = GameType.TAP_RACE },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -599,23 +481,166 @@ fun MainMenuScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         GameSelectionCard(
+                            gameType = GameType.TERRITORY_PAINT,
+                            bestScore = uiState.highScores[GameType.TERRITORY_PAINT] ?: 0,
+                            showBest = true,
+                            onClick = { pendingGameLaunch = GameType.TERRITORY_PAINT },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GameSelectionCard(
                             gameType = GameType.TABLE_HOCKEY,
                             bestScore = uiState.highScores[GameType.TABLE_HOCKEY] ?: 0,
-                            showBest = uiState.playerCount == 1,
-                            onClick = { onStartGame(GameType.TABLE_HOCKEY) },
+                            showBest = true,
+                            onClick = { pendingGameLaunch = GameType.TABLE_HOCKEY },
                             modifier = Modifier.weight(1f)
                         )
                         GameSelectionCard(
                             gameType = GameType.CHICKEN_STEAL,
                             bestScore = uiState.highScores[GameType.CHICKEN_STEAL] ?: 0,
-                            showBest = uiState.playerCount == 1,
-                            onClick = { onStartGame(GameType.CHICKEN_STEAL) },
+                            showBest = true,
+                            onClick = { pendingGameLaunch = GameType.CHICKEN_STEAL },
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
+            }
+        }
+
+        // Player count popup displayed before entering any selected game
+        pendingGameLaunch?.let { game ->
+            PlayerCountDialog(
+                gameType = game,
+                onDismiss = { pendingGameLaunch = null },
+                onSelectCount = { count ->
+                    pendingGameLaunch = null
+                    onSelectPlayerCount(count)
+                    onStartGame(game)
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerCountDialog(
+    gameType: GameType,
+    onDismiss: () -> Unit,
+    onSelectCount: (Int) -> Unit
+) {
+    val s = LocalStrings.current
+    val cs = MaterialTheme.colorScheme
+    val options = listOf(
+        1 to s.onePlayerOption,
+        2 to s.twoPlayersOption,
+        3 to s.threePlayersOption,
+        4 to s.fourPlayersOption
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = cs.surface,
+            border = BorderStroke(2.dp, gameType.accent.copy(alpha = 0.85f)),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .testTag("player_count_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 86.dp, height = 50.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(ArcadeBgDeep.copy(alpha = 0.88f))
+                            .border(1.2.dp, gameType.accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        GameMiniArt(gameType = gameType)
+                    }
+                    Column {
+                        Text(
+                            text = s.gameTitles[gameType].orEmpty(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = cs.onSurface,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = s.selectPlayersTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Compact 2x2 grid so all 4 choices fit effortlessly in landscape
+                options.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pair.forEach { (count, label) ->
+                            val accent = PlayerId.fromIndex(count - 1).color
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = cs.surfaceVariant,
+                                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.72f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(54.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onSelectCount(count) }
+                                    .testTag("popup_players_${count}p")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = cs.onSurface,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            repeat(count) { dotIdx ->
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(PlayerId.fromIndex(dotIdx).color)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = label,
+                                        tint = accent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

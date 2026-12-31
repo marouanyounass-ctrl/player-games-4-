@@ -296,280 +296,123 @@ fun TapRaceScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top player tap zone(s) for tabletop / 3P / 4P
-            when (playerCount) {
-                1 -> {
-                    InGameUtilityBar(
-                        soundEnabled = soundEnabled,
-                        tabletopMode = tabletopMode,
-                        showTabletopToggle = false,
-                        onHome = safeHome,
-                        onRestart = safeRestart,
-                        onToggleSound = onToggleSound,
-                        onToggleTabletop = onToggleTabletop
-                    )
-                }
-                2 -> {
-                    if (tabletopMode && blue != null) {
-                        BigTapPad(
-                            racer = blue,
-                            style = styleFor(blue.id),
-                            rotated180 = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            onTap = { registerTap(blue.id, fromHuman = true) }
-                        )
-                    } else {
-                        InGameUtilityBar(
-                            soundEnabled = soundEnabled,
-                            tabletopMode = tabletopMode,
-                            showTabletopToggle = true,
-                            onHome = safeHome,
-                            onRestart = safeRestart,
-                            onToggleSound = onToggleSound,
-                            onToggleTabletop = onToggleTabletop
-                        )
-                    }
-                }
-                3 -> {
-                    if (green != null) {
-                        BigTapPad(
-                            racer = green,
-                            style = styleFor(green.id),
-                            rotated180 = tabletopMode,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            onTap = { registerTap(green.id, fromHuman = true) }
-                        )
-                    }
-                }
-                else -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (green != null) {
-                            BigTapPad(
-                                racer = green,
-                                style = styleFor(green.id),
-                                rotated180 = tabletopMode,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                onTap = { registerTap(green.id, fromHuman = true) }
-                            )
-                        }
-                        if (yellow != null) {
-                            BigTapPad(
-                                racer = yellow,
-                                style = styleFor(yellow.id),
-                                rotated180 = tabletopMode,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                onTap = { registerTap(yellow.id, fromHuman = true) }
-                            )
-                        }
-                    }
-                }
-            }
+            // Single compact top utility bar
+            InGameUtilityBar(
+                soundEnabled = soundEnabled,
+                tabletopMode = tabletopMode,
+                showTabletopToggle = false,
+                onHome = safeHome,
+                onRestart = safeRestart,
+                onToggleSound = onToggleSound,
+                onToggleTabletop = onToggleTabletop
+            )
 
-            // Center utility bar (for 2P-tabletop / 3P / 4P) + Race Tracks Board
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            // Wide landscape multi-lane asphalt racing circuit
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = ArcadeBgDeep,
+                border = BorderStroke(2.5.dp, ArcadeBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1.35f)
             ) {
-                if (playerCount >= 3 || (playerCount == 2 && tabletopMode)) {
-                    InGameUtilityBar(
-                        soundEnabled = soundEnabled,
-                        tabletopMode = tabletopMode,
-                        showTabletopToggle = true,
-                        onHome = safeHome,
-                        onRestart = safeRestart,
-                        onToggleSound = onToggleSound,
-                        onToggleTabletop = onToggleTabletop
-                    )
-                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        if (readTick < 0L || size.width <= 4f || size.height <= 4f) return@Canvas
+                        val w = size.width
+                        val h = size.height
+                        val laneCount = racers.size
+                        val shoulderH = (h * 0.085f).coerceIn(5f, 14f)
+                        val curbH = (h * 0.042f).coerceIn(3f, 7f)
+                        val roadTop = shoulderH + curbH
+                        val roadBottom = h - shoulderH - curbH
+                        val laneH = (roadBottom - roadTop).coerceAtLeast(18f) / laneCount
+                        val startX = 36.dp.toPx()
+                        val finishX = w - 28.dp.toPx()
+                        val trackLen = (finishX - startX).coerceAtLeast(10f)
 
-                // Realistic long multi-lane asphalt racing circuit
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = ArcadeBgDeep,
-                    border = BorderStroke(2.5.dp, ArcadeBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height((racers.size * 58 + 38).dp)
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            if (readTick < 0L || size.width <= 4f || size.height <= 4f) return@Canvas
-                            val w = size.width
-                            val h = size.height
-                            val laneCount = racers.size
-                            val shoulderH = (h * 0.085f).coerceIn(6f, 16f)
-                            val curbH = (h * 0.042f).coerceIn(4f, 8f)
-                            val roadTop = shoulderH + curbH
-                            val roadBottom = h - shoulderH - curbH
-                            val laneH = (roadBottom - roadTop).coerceAtLeast(20f) / laneCount
-                            val startX = 36.dp.toPx()
-                            val finishX = w - 28.dp.toPx()
-                            val trackLen = (finishX - startX).coerceAtLeast(10f)
+                        drawRaceTrack(
+                            laneCount = laneCount,
+                            scrollOffset = roadScroll,
+                            startX = startX,
+                            finishX = finishX
+                        )
 
-                            drawRaceTrack(
-                                laneCount = laneCount,
-                                scrollOffset = roadScroll,
-                                startX = startX,
-                                finishX = finishX
-                            )
+                        val vehicleLen = (laneH * 0.92f).coerceIn(28.dp.toPx(), 46.dp.toPx())
+                        racers.forEachIndexed { idx, r ->
+                            val cy = roadTop + idx * laneH + laneH / 2f
+                            val style = styleFor(r.id)
+                            val vx = startX + (r.visualProgress * trackLen).coerceIn(0f, trackLen)
 
-                            val vehicleLen = (laneH * 0.96f).coerceIn(32.dp.toPx(), 48.dp.toPx())
-                            racers.forEachIndexed { idx, r ->
-                                val cy = roadTop + idx * laneH + laneH / 2f
-                                val style = styleFor(r.id)
-                                val vx = startX + (r.visualProgress * trackLen).coerceIn(0f, trackLen)
-
-                                // Tire smoke / speed sparks behind vehicle
-                                for (sp in sparks) {
-                                    if (sp.laneIdx != idx) continue
-                                    val sx = startX + sp.xFrac * trackLen - vehicleLen * 0.35f
-                                    val sy = cy + sp.vy * 8.dp.toPx() * (1f - sp.life)
-                                    drawCircle(
-                                        color = sp.color.copy(alpha = sp.life.coerceIn(0f, 1f)),
-                                        radius = (4.dp.toPx() * sp.life).coerceAtLeast(1f),
-                                        center = Offset(sx, sy)
-                                    )
-                                }
-
-                                // Player lane start badge
+                            // Tire smoke / speed sparks behind vehicle
+                            for (sp in sparks) {
+                                if (sp.laneIdx != idx) continue
+                                val sx = startX + sp.xFrac * trackLen - vehicleLen * 0.35f
+                                val sy = cy + sp.vy * 8.dp.toPx() * (1f - sp.life)
                                 drawCircle(
-                                    color = style.color.color,
-                                    radius = 5.5.dp.toPx(),
-                                    center = Offset(12.dp.toPx(), cy)
-                                )
-
-                                // Detailed car or motorcycle with exhaust flame!
-                                drawRaceVehicle(
-                                    center = Offset(vx, cy),
-                                    length = vehicleLen,
-                                    style = style,
-                                    boostPulse = r.pulse
+                                    color = sp.color.copy(alpha = sp.life.coerceIn(0f, 1f)),
+                                    radius = (4.dp.toPx() * sp.life).coerceAtLeast(1f),
+                                    center = Offset(sx, sy)
                                 )
                             }
-                        }
 
-                        // Target finish flag badge
-                        Icon(
-                            imageVector = Icons.Rounded.Flag,
-                            contentDescription = null,
-                            tint = ArcadeGold,
-                            modifier = Modifier
-                                .padding(6.dp)
-                                .size(18.dp)
-                                .align(Alignment.TopEnd)
-                        )
+                            // Player lane start badge
+                            drawCircle(
+                                color = style.color.color,
+                                radius = 5.5.dp.toPx(),
+                                center = Offset(14.dp.toPx(), cy)
+                            )
+
+                            // Detailed car or motorcycle with exhaust flame
+                            drawRaceVehicle(
+                                center = Offset(vx, cy),
+                                length = vehicleLen,
+                                style = style,
+                                boostPulse = r.pulse
+                            )
+                        }
                     }
+
+                    // Target finish flag badge
+                    Icon(
+                        imageVector = Icons.Rounded.Flag,
+                        contentDescription = null,
+                        tint = ArcadeGold,
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(18.dp)
+                            .align(Alignment.TopEnd)
+                    )
                 }
             }
 
-            // Bottom giant tap button(s)
-            when (playerCount) {
-                1 -> {
-                    if (red != null) {
-                        BigTapPad(
-                            racer = red,
-                            style = styleFor(red.id),
-                            rotated180 = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            onTap = { registerTap(red.id, fromHuman = true) }
-                        )
-                    }
+            // Landscape side-by-side tap pads row (no clipping or overlap for 1P-4P!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val activeHumanPads = when (playerCount) {
+                    1 -> listOfNotNull(red)
+                    2 -> listOfNotNull(red, blue)
+                    3 -> listOfNotNull(red, blue, green)
+                    else -> listOfNotNull(red, blue, green, yellow)
                 }
-                2 -> {
-                    if (tabletopMode) {
-                        if (red != null) {
-                            BigTapPad(
-                                racer = red,
-                                style = styleFor(red.id),
-                                rotated180 = false,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                onTap = { registerTap(red.id, fromHuman = true) }
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (red != null) {
-                                BigTapPad(
-                                    racer = red,
-                                    style = styleFor(red.id),
-                                    rotated180 = false,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight(),
-                                    onTap = { registerTap(red.id, fromHuman = true) }
-                                )
-                            }
-                            if (blue != null) {
-                                BigTapPad(
-                                    racer = blue,
-                                    style = styleFor(blue.id),
-                                    rotated180 = false,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight(),
-                                    onTap = { registerTap(blue.id, fromHuman = true) }
-                                )
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    Row(
+                activeHumanPads.forEach { racer ->
+                    BigTapPad(
+                        racer = racer,
+                        style = styleFor(racer.id),
+                        rotated180 = false,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (red != null) {
-                            BigTapPad(
-                                racer = red,
-                                style = styleFor(red.id),
-                                rotated180 = false,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                onTap = { registerTap(red.id, fromHuman = true) }
-                            )
-                        }
-                        if (blue != null) {
-                            BigTapPad(
-                                racer = blue,
-                                style = styleFor(blue.id),
-                                rotated180 = false,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                onTap = { registerTap(blue.id, fromHuman = true) }
-                            )
-                        }
-                    }
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        onTap = { registerTap(racer.id, fromHuman = true) }
+                    )
                 }
             }
         }

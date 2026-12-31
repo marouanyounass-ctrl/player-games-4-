@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -740,11 +741,11 @@ fun TableHockeyScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Utility Bar + Timer pill
+            // Single compact landscape top HUD: utility bar + score chips + AI selector + timer
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -759,81 +760,26 @@ fun TableHockeyScreen(
                     onToggleSound = onToggleSound,
                     onToggleTabletop = onToggleTabletop
                 )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (timeLeft <= 10f) ArcadeDanger.copy(alpha = 0.25f) else cs.surface,
-                    border = BorderStroke(1.5.dp, if (timeLeft <= 10f) ArcadeDanger else HockeyAccent)
-                ) {
-                    Text(
-                        text = "⏱ ${timeLeft.roundToInt()}s",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (timeLeft <= 10f) ArcadeDanger else cs.onSurface,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
 
-            // Quick AI opponent count selector when playing 1P vs AI (1v1, 1v2, or 1v3!)
-            if (playerCount == 1) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf(1 to "1 vs 1 AI", 2 to "1 vs 2 AI", 3 to "1 vs 3 AI").forEach { (bots, label) ->
-                        val selected = aiOpponentCount == bots
+                    paddles.forEach { p ->
+                        val st = styleFor(p.id)
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) HockeyAccent else cs.surface,
-                            border = BorderStroke(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
-                            ),
-                            onClick = {
-                                if (aiOpponentCount != bots) {
-                                    soundEngine.playTap()
-                                    aiOpponentCount = bots
-                                }
-                            },
+                            shape = RoundedCornerShape(12.dp),
+                            color = st.color.darkColor.copy(alpha = 0.88f),
+                            border = BorderStroke(1.3.dp, st.color.color),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) ArcadeBgDeep else cs.onSurface,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Live Scoreboard with custom player names
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                paddles.forEach { p ->
-                    val st = styleFor(p.id)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = st.color.darkColor.copy(alpha = 0.88f),
-                        border = BorderStroke(1.5.dp, st.color.color),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
                             Row(
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -841,21 +787,66 @@ fun TableHockeyScreen(
                                         .clip(CircleShape)
                                         .background(st.color.color)
                                 )
+                                Spacer(Modifier.size(4.dp))
                                 Text(
-                                    text = s.playerDisplayName(p.id, customNames),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ArcadeTextPrimary.copy(alpha = 0.9f),
+                                    text = "${s.playerDisplayName(p.id, customNames)}: ${p.score}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ArcadeTextPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1
                                 )
                             }
-                            Text(
-                                text = "${p.score}",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = ArcadeTextPrimary,
-                                fontWeight = FontWeight.ExtraBold
-                            )
                         }
                     }
+                }
+
+                if (playerCount == 1) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = 6.dp)
+                    ) {
+                        listOf(1 to "1v1", 2 to "1v2", 3 to "1v3").forEach { (bots, label) ->
+                            val selected = aiOpponentCount == bots
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) HockeyAccent else cs.surface,
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) Color.White.copy(alpha = 0.85f) else cs.outline
+                                ),
+                                onClick = {
+                                    if (aiOpponentCount != bots) {
+                                        soundEngine.playTap()
+                                        aiOpponentCount = bots
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) ArcadeBgDeep else cs.onSurface,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (timeLeft <= 10f) ArcadeDanger.copy(alpha = 0.25f) else cs.surface,
+                    border = BorderStroke(1.5.dp, if (timeLeft <= 10f) ArcadeDanger else HockeyAccent)
+                ) {
+                    Text(
+                        text = "⏱ ${timeLeft.roundToInt()}s",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (timeLeft <= 10f) ArcadeDanger else cs.onSurface,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
             }
 

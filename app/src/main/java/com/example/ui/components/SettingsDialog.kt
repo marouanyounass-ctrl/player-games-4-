@@ -28,9 +28,12 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +61,8 @@ fun SettingsDialog(
     language: AppLanguage,
     isDarkTheme: Boolean,
     soundEnabled: Boolean,
+    musicEnabled: Boolean,
+    vibrationEnabled: Boolean,
     aiDifficulty: AiDifficulty,
     customPlayerNames: Map<PlayerId, String>,
     onSelectLanguage: (AppLanguage) -> Unit,
@@ -65,6 +70,8 @@ fun SettingsDialog(
     onSelectAiDifficulty: (AiDifficulty) -> Unit,
     onPlayerNameChange: (PlayerId, String) -> Unit,
     onToggleSound: () -> Unit,
+    onToggleMusic: () -> Unit,
+    onToggleVibration: () -> Unit,
     userDisplayName: String? = null,
     userEmail: String? = null,
     isGuest: Boolean = false,
@@ -346,6 +353,95 @@ fun SettingsDialog(
                             text = if (soundEnabled) s.soundOn else s.soundOff,
                             style = MaterialTheme.typography.labelLarge,
                             color = if (soundEnabled) cs.primary else cs.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Background Music toggle
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cs.surfaceVariant,
+                    border = BorderStroke(1.dp, cs.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onToggleMusic() }
+                        .testTag("settings_music_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (musicEnabled) Icons.Rounded.MusicNote
+                                else Icons.Rounded.MusicOff,
+                                contentDescription = null,
+                                tint = if (musicEnabled) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = s.musicLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cs.onSurface
+                            )
+                        }
+                        Text(
+                            text = if (musicEnabled) s.musicOn else s.musicOff,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (musicEnabled) cs.primary else cs.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Vibration toggle
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = cs.surfaceVariant,
+                    border = BorderStroke(1.dp, cs.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onToggleVibration() }
+                        .testTag("settings_vibration_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Vibration,
+                                contentDescription = null,
+                                tint = if (vibrationEnabled) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = s.vibrationLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cs.onSurface
+                            )
+                        }
+                        Text(
+                            text = if (vibrationEnabled) s.vibrationOn else s.vibrationOff,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (vibrationEnabled) cs.primary else cs.onSurfaceVariant,
                             fontWeight = FontWeight.Bold
                         )
                     }

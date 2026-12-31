@@ -1,5 +1,9 @@
 package com.example
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -35,6 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.BackgroundMusicEngine
 import com.example.data.HighScoreStore
 import com.example.firebase.authStateFlow
 import com.example.firebase.isFirebaseConfigured
@@ -66,8 +71,13 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 
 class MainActivity : ComponentActivity() {
+    private lateinit var musicEngine: BackgroundMusicEngine
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val store = HighScoreStore(applicationContext)
+        musicEngine = BackgroundMusicEngine(initialEnabled = store.loadMusicEnabled())
         enableEdgeToEdge()
         setContent {
             val firebaseAvailable = remember { isFirebaseConfigured(applicationContext) }
@@ -88,15 +98,52 @@ class MainActivity : ComponentActivity() {
                         AuthenticatedAppShell(
                             user = null,
                             firebaseAvailable = false,
+                            onMusicEnabledChanged = { enabled -> musicEngine.setEnabled(enabled) },
                             onRequestSignIn = {}
                         )
                     }
                 } else {
-                    FirebaseAwareRoot()
+                    FirebaseAwareRoot(
+                        onMusicEnabledChanged = { enabled -> musicEngine.setEnabled(enabled) }
+                    )
                 }
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        if (::musicEngine.isInitialized) {
+            musicEngine.resume()
+        }
+    }
+
+    override fun onPause() {
+        if (::musicEngine.isInitialized) {
+            musicEngine.pause()
+        }
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (::musicEngine.isInitialized) {
+            musicEngine.pause()
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (::musicEngine.isInitialized) {
+            musicEngine.release()
+        }
+        super.onDestroy()
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -122,7 +169,9 @@ private fun SplashShell(onEnter: () -> Unit) {
 }
 
 @Composable
-private fun FirebaseAwareRoot() {
+private fun FirebaseAwareRoot(
+    onMusicEnabledChanged: (Boolean) -> Unit
+) {
     val auth = remember {
         runCatching { Firebase.auth }.getOrNull()
     }
@@ -131,6 +180,7 @@ private fun FirebaseAwareRoot() {
             AuthenticatedAppShell(
                 user = null,
                 firebaseAvailable = false,
+                onMusicEnabledChanged = onMusicEnabledChanged,
                 onRequestSignIn = {}
             )
         }
@@ -164,6 +214,7 @@ private fun FirebaseAwareRoot() {
             AuthenticatedAppShell(
                 user = user,
                 firebaseAvailable = true,
+                onMusicEnabledChanged = onMusicEnabledChanged,
                 onRequestSignIn = { guestMode = false },
                 onSignedOut = { activeUser = null }
             )
@@ -205,10 +256,12 @@ private fun UnauthenticatedShell(
 private fun AuthenticatedAppShell(
     user: FirebaseUser?,
     firebaseAvailable: Boolean,
+    onMusicEnabledChanged: (Boolean) -> Unit,
     onRequestSignIn: () -> Unit,
     onSignedOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val store = remember(context) { HighScoreStore(context.applicationContext) }
     val isGuest = user == null || !firebaseAvailable
     val databaseId = remember(context, isGuest) {
@@ -258,6 +311,11 @@ private fun AuthenticatedAppShell(
     val cloudProfileState by viewModel.cloudProfileState.collectAsStateWithLifecycle()
     val cloudHighScoresState by viewModel.cloudHighScoresState.collectAsStateWithLifecycle()
     val matchHistoryState by viewModel.matchHistoryState.collectAsStateWithLifecycle()
+
+    // Keep the entire app automatically rotated to landscape (left/right via sensor)
+    LaunchedEffect(activity) {
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
 
     val layoutDir = if (uiState.language == AppLanguage.EN) {
         LayoutDirection.Ltr
@@ -475,6 +533,8 @@ private fun AuthenticatedAppShell(
                         language = uiState.language,
                         isDarkTheme = uiState.isDarkTheme,
                         soundEnabled = uiState.soundEnabled,
+                        musicEnabled = uiState.musicEnabled,
+                        vibrationEnabled = uiState.vibrationEnabled,
                         aiDifficulty = uiState.aiDifficulty,
                         customPlayerNames = uiState.customPlayerNames,
                         onSelectLanguage = viewModel::setLanguage,
@@ -482,6 +542,11 @@ private fun AuthenticatedAppShell(
                         onSelectAiDifficulty = viewModel::setAiDifficulty,
                         onPlayerNameChange = viewModel::setCustomPlayerName,
                         onToggleSound = viewModel::toggleSound,
+                        onToggleMusic = {
+                            val nextEnabled = viewModel.toggleMusic()
+                            onMusicEnabledChanged(nextEnabled)
+                        },
+                        onToggleVibration = viewModel::toggleVibration,
                         userDisplayName = user?.displayName,
                         userEmail = user?.email,
                         isGuest = isGuest,

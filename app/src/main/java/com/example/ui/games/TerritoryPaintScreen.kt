@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -547,10 +548,14 @@ fun TerritoryPaintScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Top bar with utility controls + countdown timer
+            val s = LocalStrings.current
+            val customNames = LocalPlayerNames.current
+            val cs = MaterialTheme.colorScheme
+
+            // Single slim landscape top HUD: utility bar + inline player % chips + timer pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -566,7 +571,47 @@ fun TerritoryPaintScreen(
                     onToggleTabletop = onToggleTabletop
                 )
 
-                val cs = MaterialTheme.colorScheme
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    painters.forEach { p ->
+                        val pct = ((p.paintedCount / totalTiles) * 100f).roundToInt()
+                        val name = s.playerDisplayName(p.id, customNames)
+                        val pStyle = styleFor(p.id)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = pStyle.color.darkColor.copy(alpha = 0.85f),
+                            border = BorderStroke(1.3.dp, pStyle.color.color),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(pStyle.color.color)
+                                )
+                                Spacer(Modifier.size(4.dp))
+                                Text(
+                                    text = "$name $pct%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = ArcadeTextPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = if (timeLeft <= 6f) ArcadeDanger.copy(alpha = 0.25f) else cs.surface,
@@ -574,18 +619,18 @@ fun TerritoryPaintScreen(
                 ) {
                     Text(
                         text = "⏱ ${timeLeft.roundToInt()}s",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = if (timeLeft <= 6f) ArcadeDanger else cs.onSurface,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            // Live stacked Territory Share % bar
+            // Slim live stacked Territory Share % bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
+                    .height(8.dp)
                     .clip(RoundedCornerShape(50))
                     .background(ArcadeBgDeep)
                     .border(1.dp, ArcadeBorder, RoundedCornerShape(50))
@@ -607,55 +652,6 @@ fun TerritoryPaintScreen(
                             .fillMaxHeight()
                             .background(Color(0xFF1A2044))
                     )
-                }
-            }
-
-            // Live per-player percentage badges with custom names
-            val s = LocalStrings.current
-            val customNames = LocalPlayerNames.current
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                painters.forEach { p ->
-                    val pct = ((p.paintedCount / totalTiles) * 100f).roundToInt()
-                    val name = s.playerDisplayName(p.id, customNames)
-                    val pStyle = styleFor(p.id)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = pStyle.color.darkColor.copy(alpha = 0.78f),
-                        border = BorderStroke(1.5.dp, pStyle.color.color),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(pStyle.color.color)
-                                )
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ArcadeTextPrimary.copy(alpha = 0.9f),
-                                    maxLines = 1
-                                )
-                            }
-                            Text(
-                                text = "$pct%",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = ArcadeTextPrimary,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-                    }
                 }
             }
 

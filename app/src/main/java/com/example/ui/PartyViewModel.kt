@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.audio.HapticEngine
 import com.example.audio.SoundEngine
 import com.example.data.HighScoreStore
 import com.example.firebase.CloudHighScore
@@ -63,6 +64,7 @@ class PartyViewModel(
 ) : ViewModel() {
     private val store = HighScoreStore(application)
     val soundEngine = SoundEngine(enabled = store.loadSoundEnabled())
+    val hapticEngine = HapticEngine(application, enabled = store.loadVibrationEnabled())
 
     private var roundCounter = 0
     private var initialCloudCheckDone = false
@@ -84,6 +86,8 @@ class PartyViewModel(
             hockeyStyles = store.loadHockeyStyles(),
             tabletopMode = store.loadTabletopMode(),
             soundEnabled = store.loadSoundEnabled(),
+            musicEnabled = store.loadMusicEnabled(),
+            vibrationEnabled = store.loadVibrationEnabled(),
             language = AppLanguage.fromCode(store.loadLanguageCode()),
             isDarkTheme = store.loadDarkTheme(),
             highScores = store.loadHighScores()
@@ -393,6 +397,8 @@ class PartyViewModel(
             raceStyles = s.raceStyles,
             paintStyles = s.paintStyles,
             hockeyStyles = s.hockeyStyles,
+            musicEnabled = s.musicEnabled,
+            vibrationEnabled = s.vibrationEnabled,
             updatedAtMs = store.loadLocalStateUpdatedAtMs(),
             commitSync = true
         )
@@ -683,6 +689,25 @@ class PartyViewModel(
         markLocalStateChangedAndScheduleSync()
     }
 
+    fun toggleMusic(): Boolean {
+        val next = !_uiState.value.musicEnabled
+        store.saveMusicEnabled(next)
+        soundEngine.playTap()
+        _uiState.update { it.copy(musicEnabled = next) }
+        return next
+    }
+
+    fun toggleVibration() {
+        val next = !_uiState.value.vibrationEnabled
+        hapticEngine.enabled = next
+        store.saveVibrationEnabled(next)
+        soundEngine.playTap()
+        if (next) {
+            hapticEngine.vibrateLose()
+        }
+        _uiState.update { it.copy(vibrationEnabled = next) }
+    }
+
     fun toggleTabletopMode() {
         soundEngine.playTap()
         val next = !_uiState.value.tabletopMode
@@ -777,9 +802,20 @@ class PartyViewModel(
 
     fun recordRoundResult(result: RoundResult) {
         if (_uiState.value.lastResult != null) return
-        soundEngine.playWin()
 
         val state = _uiState.value
+        val humanWon = if (state.playerCount == 1) {
+            result.entries.firstOrNull { !it.isBot }?.isWinner == true
+        } else {
+            true
+        }
+        if (humanWon) {
+            soundEngine.playWin()
+            hapticEngine.vibrateWin()
+        } else {
+            soundEngine.playLose()
+            hapticEngine.vibrateLose()
+        }
         val updatedWins = state.sessionWins.toMutableMap()
         if (result.winners.size == 1) {
             val winner = result.winners.first()

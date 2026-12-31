@@ -127,7 +127,18 @@ data class UiStrings(
     val playAsGuest: String,
     val guestModeLabel: String,
     val guestSignInPrompt: String,
-    val guestBadgeShort: String
+    val guestBadgeShort: String,
+    val musicLabel: String,
+    val musicOn: String,
+    val musicOff: String,
+    val vibrationLabel: String,
+    val vibrationOn: String,
+    val vibrationOff: String,
+    val selectPlayersTitle: String,
+    val onePlayerOption: String,
+    val twoPlayersOption: String,
+    val threePlayersOption: String,
+    val fourPlayersOption: String
 ) {
     fun difficultyLabel(diff: AiDifficulty): String = when (diff) {
         AiDifficulty.EASY -> difficultyEasy
@@ -320,7 +331,18 @@ val ArabicStrings = UiStrings(
     playAsGuest = "اللعب كضيف",
     guestModeLabel = "وضع الضيف (بدون مزامنة)",
     guestSignInPrompt = "سجّل الدخول عبر Google لمزامنة النتائج والسجل سحابياً.",
-    guestBadgeShort = "ضيف"
+    guestBadgeShort = "ضيف",
+    musicLabel = "الموسيقى الخلفية",
+    musicOn = "مفعّلة",
+    musicOff = "مكتومة",
+    vibrationLabel = "الاهتزاز",
+    vibrationOn = "مفعّل",
+    vibrationOff = "مُعطّل",
+    selectPlayersTitle = "كم عدد اللاعبين؟",
+    onePlayerOption = "ألعب وحدي",
+    twoPlayersOption = "شخصان",
+    threePlayersOption = "3 أشخاص",
+    fourPlayersOption = "4 أشخاص"
 )
 
 val EnglishStrings = UiStrings(
@@ -502,7 +524,18 @@ val EnglishStrings = UiStrings(
     playAsGuest = "Play as guest",
     guestModeLabel = "Guest Mode (Offline)",
     guestSignInPrompt = "Sign in with Google to sync high scores and match history to the cloud.",
-    guestBadgeShort = "Guest"
+    guestBadgeShort = "Guest",
+    musicLabel = "Background Music",
+    musicOn = "On",
+    musicOff = "Muted",
+    vibrationLabel = "Vibration",
+    vibrationOn = "On",
+    vibrationOff = "Off",
+    selectPlayersTitle = "Choose Player Count",
+    onePlayerOption = "Solo (1P)",
+    twoPlayersOption = "2 Players",
+    threePlayersOption = "3 Players",
+    fourPlayersOption = "4 Players"
 )
 
 fun stringsFor(language: AppLanguage): UiStrings =

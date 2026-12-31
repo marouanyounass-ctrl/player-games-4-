@@ -169,34 +169,51 @@ fun WelcomeScreen(
             }
         }
 
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 32.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)
         ) {
-            Spacer(Modifier.height(12.dp))
-
-            // Central animated emblem & welcome typography
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+            // Left: Animated glowing 4-player emblem
+            Box(
+                modifier = Modifier.size(184.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.size(196.dp),
-                    contentAlignment = Alignment.Center
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { rotationZ = ringRotation }
                 ) {
-                    // Rotating 4-color neon halo ring
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { rotationZ = ringRotation }
-                    ) {
-                        val r = (size.minDimension / 2f - 6.dp.toPx()).coerceAtLeast(1f)
-                        drawCircle(
-                            brush = Brush.sweepGradient(
+                    val r = (size.minDimension / 2f - 6.dp.toPx()).coerceAtLeast(1f)
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                PlayerId.RED.color,
+                                PlayerId.BLUE.color,
+                                PlayerId.GREEN.color,
+                                PlayerId.YELLOW.color,
+                                PlayerId.RED.color
+                            )
+                        ),
+                        radius = r,
+                        style = Stroke(width = 6.dp.toPx())
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(144.dp)
+                        .graphicsLayer {
+                            scaleX = emblemPulse
+                            scaleY = emblemPulse
+                        }
+                        .shadow(22.dp, CircleShape, spotColor = PlayerId.BLUE.color)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.sweepGradient(
                                 colors = listOf(
                                     PlayerId.RED.color,
                                     PlayerId.BLUE.color,
@@ -204,60 +221,43 @@ fun WelcomeScreen(
                                     PlayerId.YELLOW.color,
                                     PlayerId.RED.color
                                 )
-                            ),
-                            radius = r,
-                            style = Stroke(width = 6.dp.toPx())
-                        )
-                    }
-
-                    // Glossy game emblem with automatic vibrant visual fallback
-                    Box(
-                        modifier = Modifier
-                            .size(154.dp)
-                            .graphicsLayer {
-                                scaleX = emblemPulse
-                                scaleY = emblemPulse
-                            }
-                            .shadow(22.dp, CircleShape, spotColor = PlayerId.BLUE.color)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.sweepGradient(
-                                    colors = listOf(
-                                        PlayerId.RED.color,
-                                        PlayerId.BLUE.color,
-                                        PlayerId.GREEN.color,
-                                        PlayerId.YELLOW.color,
-                                        PlayerId.RED.color
-                                    )
-                                )
                             )
-                            .border(2.5.dp, Color.White.copy(alpha = 0.8f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "4",
-                            style = MaterialTheme.typography.displayLarge,
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold
                         )
-                        AsyncImage(
-                            model = R.drawable.party_launcher_art_1798656251613,
-                            contentDescription = s.appName,
-                            placeholder = previewPainter,
-                            error = previewPainter,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                        .border(2.5.dp, Color.White.copy(alpha = 0.8f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "4",
+                        style = MaterialTheme.typography.displayLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    AsyncImage(
+                        model = R.drawable.party_launcher_art_1798656251613,
+                        contentDescription = s.appName,
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
+            }
 
+            // Right: Welcome title, player pills, progress bar, and Start button
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = 420.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
+            ) {
                 AnimatedVisibility(
                     visible = revealed,
                     enter = fadeIn(tween(550)) + slideInVertically(spring(dampingRatio = 0.7f)) { it / 2 }
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = s.welcomeHeading,
@@ -267,13 +267,14 @@ fun WelcomeScreen(
                         )
                         Text(
                             text = s.appName,
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.displayMedium,
                             color = cs.onBackground,
+                            fontWeight = FontWeight.ExtraBold,
                             textAlign = TextAlign.Center
                         )
                         Text(
                             text = s.welcomeSubtitle,
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
@@ -289,7 +290,7 @@ fun WelcomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PlayerId.entries.forEachIndexed { idx, p ->
-                            val bob = sin(driftPhase + idx * 1.2f).toFloat() * 5f
+                            val bob = sin(driftPhase + idx * 1.2f).toFloat() * 4f
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = p.color.copy(alpha = 0.90f),
@@ -301,75 +302,75 @@ fun WelcomeScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     color = ArcadeBgDeep,
                                     fontWeight = FontWeight.ExtraBold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            AnimatedVisibility(
-                visible = revealed,
-                enter = fadeIn(tween(650, delayMillis = 250)) + slideInVertically { it / 2 }
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 360.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                AnimatedVisibility(
+                    visible = revealed,
+                    enter = fadeIn(tween(650, delayMillis = 250)) + slideInVertically { it / 2 }
                 ) {
-                    if (autoAdvance) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.62f)
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(cs.outline.copy(alpha = 0.35f))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                PlayerId.RED.color,
-                                                ArcadeGold,
-                                                PlayerId.BLUE.color
-                                            )
-                                        )
-                                    )
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = triggerExit,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ArcadeGold,
-                            contentColor = ArcadeBgDeep
-                        ),
-                        shape = RoundedCornerShape(20.dp),
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(60.dp)
-                            .shadow(16.dp, RoundedCornerShape(20.dp), spotColor = ArcadeGold)
-                            .testTag("welcome_start_button")
+                            .widthIn(max = 320.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = s.welcomeCta,
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(30.dp)
-                        )
+                        if (autoAdvance) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.75f)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(cs.outline.copy(alpha = 0.35f))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    PlayerId.RED.color,
+                                                    ArcadeGold,
+                                                    PlayerId.BLUE.color
+                                                )
+                                            )
+                                        )
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = triggerExit,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ArcadeGold,
+                                contentColor = ArcadeBgDeep
+                            ),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .shadow(16.dp, RoundedCornerShape(18.dp), spotColor = ArcadeGold)
+                                .testTag("welcome_start_button")
+                        ) {
+                            Text(
+                                text = s.welcomeCta,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 }
             }

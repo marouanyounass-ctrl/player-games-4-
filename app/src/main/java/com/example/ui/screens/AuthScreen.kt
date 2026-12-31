@@ -198,63 +198,25 @@ fun AuthScreen(
             }
         }
 
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)
         ) {
-            // Top bar with quick language switcher
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp),
-                horizontalArrangement = Arrangement.End
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = cs.surface,
-                    border = BorderStroke(1.dp, cs.outline),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(50))
-                        .clickable { onToggleLanguage() }
-                        .testTag("auth_language_toggle")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Language,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = if (language == AppLanguage.AR) "English" else "العربية",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            // Center emblem & cloud perks card
+            // Left column: emblem, title, subtitle & cloud perks
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp),
+                    .weight(1.05f)
+                    .widthIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(152.dp),
+                    modifier = Modifier.size(110.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(
@@ -262,7 +224,7 @@ fun AuthScreen(
                             .fillMaxSize()
                             .graphicsLayer { rotationZ = ringRotation }
                     ) {
-                        val r = (size.minDimension / 2f - 5.dp.toPx()).coerceAtLeast(1f)
+                        val r = (size.minDimension / 2f - 4.dp.toPx()).coerceAtLeast(1f)
                         drawCircle(
                             brush = Brush.sweepGradient(
                                 colors = listOf(
@@ -274,17 +236,17 @@ fun AuthScreen(
                                 )
                             ),
                             radius = r,
-                            style = Stroke(width = 5.dp.toPx())
+                            style = Stroke(width = 4.dp.toPx())
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .size(120.dp)
+                            .size(88.dp)
                             .graphicsLayer {
                                 scaleX = pulse
                                 scaleY = pulse
                             }
-                            .shadow(18.dp, CircleShape, spotColor = PlayerId.BLUE.color)
+                            .shadow(14.dp, CircleShape, spotColor = PlayerId.BLUE.color)
                             .clip(CircleShape)
                             .border(2.dp, Color.White.copy(alpha = 0.8f), CircleShape),
                         contentAlignment = Alignment.Center
@@ -300,34 +262,29 @@ fun AuthScreen(
                     }
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = s.appName,
-                        style = MaterialTheme.typography.displaySmall,
-                        color = cs.onBackground,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = s.authSubtitle,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = cs.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                Text(
+                    text = s.appName,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = cs.onBackground,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = s.authSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
 
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = cs.surface.copy(alpha = 0.92f),
                     border = BorderStroke(1.dp, cs.outline),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         AuthPerkRow(
                             icon = Icons.Rounded.EmojiEvents,
@@ -344,6 +301,51 @@ fun AuthScreen(
                             text = s.authCloudPerkPrefs,
                             tint = PlayerId.GREEN.color
                         )
+                    }
+                }
+            }
+
+            // Right column: language toggle, error banner, Google Sign-In & Play as Guest
+            Column(
+                modifier = Modifier
+                    .weight(0.95f)
+                    .widthIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = cs.surface,
+                        border = BorderStroke(1.dp, cs.outline),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onToggleLanguage() }
+                            .testTag("auth_language_toggle")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (language == AppLanguage.AR) "English" else "العربية",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
@@ -391,16 +393,7 @@ fun AuthScreen(
                         }
                     }
                 }
-            }
 
-            // Bottom interactive Google Sign-In CTA
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 380.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
                 Button(
                     onClick = {
                         errorMessage = null
@@ -438,7 +431,7 @@ fun AuthScreen(
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp)
+                        .height(54.dp)
                         .shadow(14.dp, RoundedCornerShape(18.dp), spotColor = ArcadeGold)
                         .testTag("google_sign_in_button")
                 ) {

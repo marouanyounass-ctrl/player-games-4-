@@ -330,6 +330,8 @@ data class PartyUiState(
     val hockeyStyles: Map<PlayerId, HockeyStyle> = defaultHockeyStyles(),
     val tabletopMode: Boolean = true,
     val soundEnabled: Boolean = true,
+    val musicEnabled: Boolean = true,
+    val vibrationEnabled: Boolean = true,
     val language: AppLanguage = AppLanguage.AR,
     val isDarkTheme: Boolean = true,
     val showSettingsDialog: Boolean = false,
