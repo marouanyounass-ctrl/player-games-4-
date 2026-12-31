@@ -113,6 +113,29 @@ class SoundEngine(var enabled: Boolean = true) {
         )
     }
 
+    fun playXoMark(isX: Boolean) {
+        if (isX) {
+            playSweep("xo_x", 520.0, 740.0, 58, 0.20, minCooldownMs = 45)
+        } else {
+            playSweep("xo_o", 680.0, 480.0, 62, 0.20, minCooldownMs = 45)
+        }
+    }
+
+    fun playDraw() {
+        stopAll()
+        playSequence(
+            "draw",
+            listOf(
+                440.00 to 110,
+                440.00 to 90,
+                392.00 to 190
+            ),
+            0.20,
+            minCooldownMs = 300,
+            force = true
+        )
+    }
+
     /**
      * Immediately drops all queued sounds and stops/releases the currently playing AudioTrack.
      * Safe to call from any thread (including Compose onDispose and ViewModel navigation).

@@ -770,7 +770,7 @@ class PartyViewModel(
         soundEngine.playTap()
         val current = _uiState.value.screen
         if (current is AppScreen.Playing) {
-            val nextType = current.gameType.next()
+            val nextType = current.gameType.next(_uiState.value.playerCount)
             roundCounter++
             val t = _uiState.value.tournamentState
             val nextT = when {
@@ -804,17 +804,25 @@ class PartyViewModel(
         if (_uiState.value.lastResult != null) return
 
         val state = _uiState.value
+        val isDraw = result.winners.isEmpty()
         val humanWon = if (state.playerCount == 1) {
             result.entries.firstOrNull { !it.isBot }?.isWinner == true
         } else {
             true
         }
-        if (humanWon) {
-            soundEngine.playWin()
-            hapticEngine.vibrateWin()
-        } else {
-            soundEngine.playLose()
-            hapticEngine.vibrateLose()
+        when {
+            isDraw -> {
+                soundEngine.playDraw()
+                hapticEngine.vibrateTap()
+            }
+            humanWon -> {
+                soundEngine.playWin()
+                hapticEngine.vibrateWin()
+            }
+            else -> {
+                soundEngine.playLose()
+                hapticEngine.vibrateLose()
+            }
         }
         val updatedWins = state.sessionWins.toMutableMap()
         if (result.winners.size == 1) {

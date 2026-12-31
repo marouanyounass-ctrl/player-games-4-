@@ -512,6 +512,13 @@ fun MainMenuScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    WideGameSelectionCard(
+                        gameType = GameType.TIC_TAC_TOE,
+                        bestScore = uiState.highScores[GameType.TIC_TAC_TOE] ?: 0,
+                        modeBadge = "1P / 2P",
+                        onClick = { pendingGameLaunch = GameType.TIC_TAC_TOE },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -541,12 +548,13 @@ private fun PlayerCountDialog(
 ) {
     val s = LocalStrings.current
     val cs = MaterialTheme.colorScheme
-    val options = listOf(
+    val allOptions = listOf(
         1 to s.onePlayerOption,
         2 to s.twoPlayersOption,
         3 to s.threePlayersOption,
         4 to s.fourPlayersOption
     )
+    val options = allOptions.filter { (count, _) -> count in gameType.supportedPlayerCounts }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1013,6 +1021,136 @@ private fun GameSelectionCard(
 }
 
 @Composable
+private fun WideGameSelectionCard(
+    gameType: GameType,
+    bestScore: Int,
+    modeBadge: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val s = LocalStrings.current
+    val cs = MaterialTheme.colorScheme
+    val isDark = LocalIsDarkTheme.current
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = cs.surface,
+        border = BorderStroke(1.6.dp, gameType.accent.copy(alpha = 0.72f)),
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .clickable { onClick() }
+            .testTag("game_card_${gameType.storageKey}")
+    ) {
+        Row(
+            modifier = Modifier
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            gameType.accent.copy(alpha = if (isDark) 0.22f else 0.14f),
+                            cs.surface
+                        )
+                    )
+                )
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 104.dp, height = 84.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (isDark) ArcadeBgDeep.copy(alpha = 0.80f) else Color(0xFF1A2044).copy(alpha = 0.92f))
+                    .border(1.2.dp, gameType.accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                GameMiniArt(gameType = gameType)
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = s.gameTitles[gameType].orEmpty(),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = cs.onSurface,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = gameType.accent.copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, gameType.accent.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            text = modeBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = gameType.accent,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Text(
+                    text = s.gameDescs[gameType].orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (bestScore > 0) {
+                        Text(
+                            text = "★ $bestScore",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ArcadeGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = gameType.accent
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = s.actionPlay,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ArcadeBgDeep
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = ArcadeBgDeep,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun GameMiniArt(gameType: GameType) {
     Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
         val w = size.width
@@ -1126,6 +1264,48 @@ private fun GameMiniArt(gameType: GameType) {
                 // Corner stashes
                 drawCircle(Color(0xFFFF3B5C), radius = 7.dp.toPx(), center = Offset(w * 0.16f, h * 0.78f))
                 drawCircle(Color(0xFF29B6F6), radius = 7.dp.toPx(), center = Offset(w * 0.84f, h * 0.22f))
+            }
+            GameType.TIC_TAC_TOE -> {
+                val side = minOf(w, h) * 0.88f
+                val ox = cx - side / 2f
+                val oy = cy - side / 2f
+                val cell = side / 3f
+                val gridColor = Color(0x66FFFFFF)
+                val gridStroke = 2.dp.toPx()
+                for (i in 1..2) {
+                    drawLine(gridColor, Offset(ox + cell * i, oy), Offset(ox + cell * i, oy + side), gridStroke, StrokeCap.Round)
+                    drawLine(gridColor, Offset(ox, oy + cell * i), Offset(ox + side, oy + cell * i), gridStroke, StrokeCap.Round)
+                }
+                val xPad = cell * 0.26f
+                val xColor = Color(0xFFFF5C8A)
+                val oColor = Color(0xFF29B6F6)
+                val markStroke = 3.dp.toPx()
+                // Diagonal winning X's across (0,0), (1,1), (2,2)
+                for (k in 0..2) {
+                    val left = ox + k * cell + xPad
+                    val top = oy + k * cell + xPad
+                    val right = ox + (k + 1) * cell - xPad
+                    val bottom = oy + (k + 1) * cell - xPad
+                    drawLine(xColor, Offset(left, top), Offset(right, bottom), markStroke, StrokeCap.Round)
+                    drawLine(xColor, Offset(right, top), Offset(left, bottom), markStroke, StrokeCap.Round)
+                }
+                // Two crisp O's
+                listOf(1 to 0, 0 to 2).forEach { (col, row) ->
+                    drawCircle(
+                        color = oColor,
+                        radius = cell * 0.26f,
+                        center = Offset(ox + (col + 0.5f) * cell, oy + (row + 0.5f) * cell),
+                        style = Stroke(width = markStroke)
+                    )
+                }
+                // Glowing golden strike-through line
+                drawLine(
+                    color = ArcadeGold,
+                    start = Offset(ox + cell * 0.15f, oy + cell * 0.15f),
+                    end = Offset(ox + side - cell * 0.15f, oy + side - cell * 0.15f),
+                    strokeWidth = 3.2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
             }
         }
     }

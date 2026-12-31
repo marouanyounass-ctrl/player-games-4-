@@ -62,6 +62,7 @@ import com.example.ui.games.SumoBumperScreen
 import com.example.ui.games.TableHockeyScreen
 import com.example.ui.games.TapRaceScreen
 import com.example.ui.games.TerritoryPaintScreen
+import com.example.ui.games.TicTacToeScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.WelcomeScreen
@@ -469,6 +470,20 @@ private fun AuthenticatedAppShell(
                                         tabletopMode = uiState.tabletopMode,
                                         soundEnabled = uiState.soundEnabled,
                                         soundEngine = viewModel.soundEngine,
+                                        onHome = viewModel::goHome,
+                                        onRestart = viewModel::restartCurrentGame,
+                                        onToggleSound = viewModel::toggleSound,
+                                        onToggleTabletop = viewModel::toggleTabletopMode,
+                                        onRoundFinished = viewModel::recordRoundResult
+                                    )
+
+                                    GameType.TIC_TAC_TOE -> TicTacToeScreen(
+                                        playerCount = if (uiState.playerCount >= 2) 2 else 1,
+                                        aiDifficulty = uiState.aiDifficulty,
+                                        tabletopMode = uiState.tabletopMode,
+                                        soundEnabled = uiState.soundEnabled,
+                                        soundEngine = viewModel.soundEngine,
+                                        hapticEngine = viewModel.hapticEngine,
                                         onHome = viewModel::goHome,
                                         onRestart = viewModel::restartCurrentGame,
                                         onToggleSound = viewModel::toggleSound,

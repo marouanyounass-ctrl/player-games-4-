@@ -21,6 +21,7 @@ import com.example.ui.theme.PlayerYellowDark
 import com.example.ui.theme.PlayerYellowGlow
 import com.example.ui.theme.SnakeAccent
 import com.example.ui.theme.SumoAccent
+import com.example.ui.theme.XoAccent
 
 enum class PlayerId(
     val index: Int,
@@ -65,11 +66,24 @@ enum class GameType(
     TERRITORY_PAINT(R.string.game_paint_title, R.string.game_paint_desc, GemAccent, "territory_paint"),
     TAP_RACE(R.string.game_race_title, R.string.game_race_desc, DodgeAccent, "tap_race"),
     TABLE_HOCKEY(R.string.game_hockey_title, R.string.game_hockey_desc, HockeyAccent, "table_hockey"),
-    CHICKEN_STEAL(R.string.game_chicken_title, R.string.game_chicken_desc, ChickenAccent, "chicken_steal");
+    CHICKEN_STEAL(R.string.game_chicken_title, R.string.game_chicken_desc, ChickenAccent, "chicken_steal"),
+    TIC_TAC_TOE(R.string.game_xo_title, R.string.game_xo_desc, XoAccent, "tic_tac_toe");
 
-    fun next(): GameType {
+    val supportedPlayerCounts: List<Int>
+        get() = when (this) {
+            TIC_TAC_TOE -> listOf(1, 2)
+            else -> listOf(1, 2, 3, 4)
+        }
+
+    fun next(playerCount: Int = 2): GameType {
         val list = entries
-        return list[(ordinal + 1) % list.size]
+        var candidate = list[(ordinal + 1) % list.size]
+        var guard = 0
+        while (playerCount !in candidate.supportedPlayerCounts && guard < list.size) {
+            candidate = list[(candidate.ordinal + 1) % list.size]
+            guard++
+        }
+        return candidate
     }
 }
 

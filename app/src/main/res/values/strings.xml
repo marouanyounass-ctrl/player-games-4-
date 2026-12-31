@@ -39,6 +39,8 @@
     <string name="game_hockey_desc">سجّل الأهداف بدفع القرص بمضربك</string>
     <string name="game_chicken_title">سرقة الدجاج</string>
     <string name="game_chicken_desc">التقط الدجاج من الوسط واخطف من خصومك</string>
+    <string name="game_xo_title">X O (إكس أو)</string>
+    <string name="game_xo_desc">رتّب ثلاثة رموز في صف واحد للفوز</string>
     <string name="paint_hint">اسحب بإصبعك داخل منطقتك لتلوين الأرضية وسرقة المساحات 🎨</string>
 
     <string name="action_play">العب</string>

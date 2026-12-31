@@ -4,21 +4,17 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,15 +37,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.audio.SoundEngine
 import com.example.model.AiDifficulty
@@ -93,7 +86,6 @@ private const val GOAL_HALF_SPAN = 0.19f
 // Slightly slower, more controllable puck speed
 private const val MAX_PUCK_SPEED = 1.12f
 private const val START_PUCK_SPEED = 0.30f
-private const val PADDLE_MOVE_SPEED = 1.12f
 
 private enum class RinkSide { BOTTOM, TOP, LEFT, RIGHT }
 
@@ -105,8 +97,9 @@ private class HockeyPaddle(
     var y: Float,
     var vx: Float = 0f,
     var vy: Float = 0f,
-    var inputX: Float = 0f,
-    var inputY: Float = 0f,
+    var targetX: Float = x,
+    var targetY: Float = y,
+    var isDragged: Boolean = false,
     var score: Int = 0
 )
 
@@ -230,6 +223,7 @@ fun TableHockeyScreen(
     var frameTick by remember { mutableLongStateOf(0L) }
     var finished by remember { mutableStateOf(false) }
     var disposed by remember { mutableStateOf(false) }
+    var rinkSize by remember { mutableStateOf(IntSize.Zero) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -267,8 +261,11 @@ fun TableHockeyScreen(
             val st = initialPaddlePos(p.side)
             p.x = st.x
             p.y = st.y
+            p.targetX = st.x
+            p.targetY = st.y
             p.vx = 0f
             p.vy = 0f
+            p.isDragged = false
         }
     }
 
@@ -294,13 +291,53 @@ fun TableHockeyScreen(
         }
     }
 
+    fun isInsidePlayerZone(side: RinkSide, nx: Float, ny: Float): Boolean = when (paddles.size) {
+        2 -> if (side == RinkSide.BOTTOM) ny >= 0.50f else ny < 0.50f
+        3 -> when (side) {
+            RinkSide.BOTTOM -> ny >= 0.60f
+            RinkSide.LEFT -> ny < 0.60f && nx < 0.50f
+            else -> ny < 0.60f && nx >= 0.50f
+        }
+        else -> when (side) {
+            RinkSide.BOTTOM -> ny >= 0.60f && nx in 0.20f..0.80f
+            RinkSide.TOP -> ny < 0.40f && nx in 0.20f..0.80f
+            RinkSide.LEFT -> nx < 0.40f && ny in 0.20f..0.80f
+            RinkSide.RIGHT -> nx > 0.60f && ny in 0.20f..0.80f
+        }
+    }
+
+    fun resolveTouchOwner(nx: Float, ny: Float, claimed: Set<PlayerId>): HockeyPaddle? {
+        val available = paddles.filter { !it.isBot && it.id !in claimed }
+        if (available.isEmpty()) return null
+        if (paddles.size == 2) {
+            // Strictly enforce each player's own half so rivals can never grab each other's paddle
+            val desiredSide = if (ny >= 0.50f) RinkSide.BOTTOM else RinkSide.TOP
+            return available.firstOrNull { it.side == desiredSide }
+        }
+        // For 3P/4P: prefer the paddle whose zone contains the touch, falling back to nearest unclaimed anchor
+        val insideZone = available.filter { isInsidePlayerZone(it.side, nx, ny) }
+        val pool = insideZone.ifEmpty { available }
+        return pool.minByOrNull { p ->
+            val anchor = initialPaddlePos(p.side)
+            val dAnchor = hypot(nx - anchor.x, ny - anchor.y)
+            val dPaddle = hypot(nx - p.x, ny - p.y)
+            minOf(dPaddle, dAnchor)
+        }
+    }
+
     LaunchedEffect(playerCount, aiOpponentCount) {
         timeLeft = HOCKEY_DURATION_SEC
         finished = false
         goalPause = 0f
         goalBannerColor = null
         sparks.clear()
-        paddles.forEach { p -> p.score = 0; p.inputX = 0f; p.inputY = 0f }
+        paddles.forEach { p ->
+            val st = initialPaddlePos(p.side)
+            p.score = 0
+            p.targetX = st.x
+            p.targetY = st.y
+            p.isDragged = false
+        }
         resetPuck(null)
         frameTick++
 
@@ -431,16 +468,23 @@ fun TableHockeyScreen(
                             p.vy = 0f
                         }
                     } else {
-                        // Crisp fixed glass-joystick control for human paddles
-                        val targetVx = p.inputX * PADDLE_MOVE_SPEED
-                        val targetVy = p.inputY * PADDLE_MOVE_SPEED
+                        // Direct responsive multi-touch finger dragging inside player's own half/zone
                         val prevX = p.x
                         val prevY = p.y
-                        val clamped = clampPaddleToZone(p, p.x + targetVx * dt, p.y + targetVy * dt)
-                        p.x = clamped.x
-                        p.y = clamped.y
-                        p.vx = ((p.x - prevX) / dt).coerceIn(-1.65f, 1.65f)
-                        p.vy = ((p.y - prevY) / dt).coerceIn(-1.65f, 1.65f)
+                        if (p.isDragged) {
+                            val clamped = clampPaddleToZone(p, p.targetX, p.targetY)
+                            val follow = (1f - kotlin.math.exp(-26f * dt)).coerceIn(0.2f, 1f)
+                            val nextX = p.x + (clamped.x - p.x) * follow
+                            val nextY = p.y + (clamped.y - p.y) * follow
+                            val finalPos = clampPaddleToZone(p, nextX, nextY)
+                            p.x = finalPos.x
+                            p.y = finalPos.y
+                            p.vx = ((p.x - prevX) / dt).coerceIn(-2.35f, 2.35f)
+                            p.vy = ((p.y - prevY) / dt).coerceIn(-2.35f, 2.35f)
+                        } else {
+                            p.vx *= 0.72f
+                            p.vy *= 0.72f
+                        }
                     }
                 }
 
@@ -626,11 +670,6 @@ fun TableHockeyScreen(
         onRestart()
     }
 
-    val red = paddles.firstOrNull { it.id == PlayerId.RED && !it.isBot }
-    val blue = paddles.firstOrNull { it.id == PlayerId.BLUE && !it.isBot }
-    val green = paddles.firstOrNull { it.id == PlayerId.GREEN && !it.isBot }
-    val yellow = paddles.firstOrNull { it.id == PlayerId.YELLOW && !it.isBot }
-
     Box(modifier = Modifier.fillMaxSize()) {
         ArcadeBackdrop()
 
@@ -746,45 +785,7 @@ fun TableHockeyScreen(
                 }
             }
 
-            // Top fixed glass joystick dock (outside the rink so nothing covers gameplay)
-            if (blue != null || green != null) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
-                        horizontalArrangement = if (green != null && blue != null) {
-                            Arrangement.SpaceBetween
-                        } else {
-                            Arrangement.Center
-                        },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (green != null) {
-                            HockeyGlassJoystick(
-                                label = green.id.shortLabel,
-                                accent = styleFor(green.id).color.color,
-                                padSize = 86.dp,
-                                enabled = countdown < 0 && !finished,
-                                modifier = Modifier.testTag("hockey_stick_p3"),
-                                onVectorChange = { x, y -> green.inputX = x; green.inputY = y }
-                            )
-                        }
-                        if (blue != null) {
-                            HockeyGlassJoystick(
-                                label = blue.id.shortLabel,
-                                accent = styleFor(blue.id).color.color,
-                                padSize = if (green != null) 86.dp else 94.dp,
-                                enabled = countdown < 0 && !finished,
-                                modifier = Modifier.testTag("hockey_stick_p2"),
-                                onVectorChange = { x, y -> blue.inputX = x; blue.inputY = y }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Unobstructed vertical Air Hockey Ice Rink
+            // Full-space vertical Air Hockey Ice Rink with direct multi-touch paddle dragging
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -793,6 +794,50 @@ fun TableHockeyScreen(
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color(0xFF9AC5E8))
                     .border(3.dp, Color(0xFF4F8CC9), RoundedCornerShape(24.dp))
+                    .onSizeChanged { rinkSize = it }
+                    .pointerInput(playerCount, aiOpponentCount) {
+                        val activePointers = mutableMapOf<PointerId, PlayerId>()
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val w = rinkSize.width.coerceAtLeast(1).toFloat()
+                                val h = rinkSize.height.coerceAtLeast(1).toFloat()
+                                for (change in event.changes) {
+                                    val nx = (change.position.x / w).coerceIn(0f, 1f)
+                                    val ny = (change.position.y / h).coerceIn(0f, 1f)
+                                    if (change.pressed) {
+                                        var ownerId = activePointers[change.id]
+                                        if (ownerId == null) {
+                                            val picked = resolveTouchOwner(nx, ny, activePointers.values.toSet())
+                                            if (picked != null) {
+                                                ownerId = picked.id
+                                                activePointers[change.id] = ownerId
+                                            }
+                                        }
+                                        if (ownerId != null) {
+                                            val pad = paddles.firstOrNull { it.id == ownerId }
+                                            if (pad != null && !pad.isBot) {
+                                                val clamped = clampPaddleToZone(pad, nx, ny)
+                                                pad.targetX = clamped.x
+                                                pad.targetY = clamped.y
+                                                pad.isDragged = true
+                                            }
+                                            change.consume()
+                                        }
+                                    } else {
+                                        val releasedId = activePointers.remove(change.id)
+                                        if (releasedId != null && releasedId !in activePointers.values) {
+                                            paddles.firstOrNull { it.id == releasedId }?.let { pad ->
+                                                pad.isDragged = false
+                                                pad.targetX = pad.x
+                                                pad.targetY = pad.y
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     if (readTick < 0L || size.minDimension <= 4f) return@Canvas
@@ -837,12 +882,26 @@ fun TableHockeyScreen(
                     for (p in paddles) {
                         val ox = p.x * w
                         val oy = p.y * h
+                        val st = styleFor(p.id)
+                        if (p.isDragged) {
+                            drawCircle(
+                                color = st.color.color.copy(alpha = 0.24f),
+                                radius = padR * 1.48f,
+                                center = Offset(ox, oy)
+                            )
+                            drawCircle(
+                                color = st.color.glowColor.copy(alpha = 0.72f),
+                                radius = padR * 1.32f,
+                                center = Offset(ox, oy),
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
                         val aimAngle = atan2((puckY - p.y) * h, (puckX - p.x) * w)
                         drawHockeyPlayer(
                             center = Offset(ox, oy),
                             radius = padR,
                             facingAngleRad = aimAngle,
-                            style = styleFor(p.id)
+                            style = st
                         )
                     }
 
@@ -873,197 +932,16 @@ fun TableHockeyScreen(
                 }
             }
 
-            // Bottom fixed glass joystick dock (outside the rink so nothing covers gameplay)
-            if (red != null || yellow != null) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
-                        horizontalArrangement = if (red != null && yellow != null) {
-                            Arrangement.SpaceBetween
-                        } else {
-                            Arrangement.Center
-                        },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (red != null) {
-                            HockeyGlassJoystick(
-                                label = red.id.shortLabel,
-                                accent = styleFor(red.id).color.color,
-                                padSize = when {
-                                    yellow != null -> 86.dp
-                                    playerCount == 1 -> 108.dp
-                                    else -> 94.dp
-                                },
-                                enabled = countdown < 0 && !finished,
-                                modifier = Modifier.testTag("hockey_stick_p1"),
-                                onVectorChange = { x, y -> red.inputX = x; red.inputY = y }
-                            )
-                        }
-                        if (yellow != null) {
-                            HockeyGlassJoystick(
-                                label = yellow.id.shortLabel,
-                                accent = styleFor(yellow.id).color.color,
-                                padSize = 86.dp,
-                                enabled = countdown < 0 && !finished,
-                                modifier = Modifier.testTag("hockey_stick_p4"),
-                                onVectorChange = { x, y -> yellow.inputX = x; yellow.inputY = y }
-                            )
-                        }
-                    }
-                }
-            }
+            Text(
+                text = s.hockeyHint,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+                maxLines = 1
+            )
         }
 
         if (countdown >= 0) {
             CountdownOverlay(value = countdown, accentColor = HockeyAccent)
-        }
-    }
-}
-
-/**
- * Fixed translucent frosted-glass analog joystick modeled after Sumo's thumbstick.
- * Anchored in place so it never shifts or floats during gameplay.
- */
-@Composable
-private fun HockeyGlassJoystick(
-    label: String,
-    accent: Color,
-    padSize: Dp,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onVectorChange: (Float, Float) -> Unit
-) {
-    var knobOffset by remember { mutableStateOf(Offset.Zero) }
-
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(padSize)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            accent.copy(alpha = 0.14f),
-                            Color(0xFF0A1426).copy(alpha = 0.24f)
-                        )
-                    )
-                )
-                .border(
-                    width = 1.8.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.62f),
-                            accent.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.28f)
-                        )
-                    ),
-                    shape = CircleShape
-                )
-                .pointerInput(enabled, accent) {
-                    if (!enabled) {
-                        knobOffset = Offset.Zero
-                        onVectorChange(0f, 0f)
-                        return@pointerInput
-                    }
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val maxRadius = size.width * 0.34f
-                        val updateStick = { pos: Offset ->
-                            val cx = size.width / 2f
-                            val cy = size.height / 2f
-                            val rawX = pos.x - cx
-                            val rawY = pos.y - cy
-                            val dist = hypot(rawX, rawY)
-                            val clampedDist = dist.coerceAtMost(maxRadius)
-                            val nx = if (dist > 0.001f) rawX / dist else 0f
-                            val ny = if (dist > 0.001f) rawY / dist else 0f
-                            val strength = clampedDist / maxRadius
-                            knobOffset = Offset(nx * clampedDist, ny * clampedDist)
-                            onVectorChange(nx * strength, ny * strength)
-                        }
-                        updateStick(down.position)
-                        var current = down
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == current.id } ?: break
-                            if (!change.pressed) break
-                            updateStick(change.position)
-                            change.consume()
-                            current = change
-                        }
-                        knobOffset = Offset.Zero
-                        onVectorChange(0f, 0f)
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val baseR = size.minDimension * 0.44f
-                // Subtle frosted inner ring + directional ticks
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.18f),
-                    radius = baseR * 0.62f,
-                    center = center,
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
-                // Glossy top glass arc reflection
-                drawArc(
-                    color = Color.White.copy(alpha = 0.35f),
-                    startAngle = 205f,
-                    sweepAngle = 110f,
-                    useCenter = false,
-                    topLeft = Offset(center.x - baseR * 0.85f, center.y - baseR * 0.85f),
-                    size = androidx.compose.ui.geometry.Size(baseR * 1.7f, baseR * 1.7f),
-                    style = Stroke(width = 2.dp.toPx())
-                )
-                // Glass thumbstick knob
-                val knobCenter = center + knobOffset
-                val knobR = size.minDimension * 0.21f
-                drawCircle(
-                    color = accent.copy(alpha = 0.35f),
-                    radius = knobR * 1.28f,
-                    center = knobCenter
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.72f),
-                            accent.copy(alpha = 0.58f)
-                        ),
-                        center = Offset(knobCenter.x - knobR * 0.25f, knobCenter.y - knobR * 0.25f),
-                        radius = (knobR * 1.2f).coerceAtLeast(1f)
-                    ),
-                    radius = knobR,
-                    center = knobCenter
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.85f),
-                    radius = knobR,
-                    center = knobCenter,
-                    style = Stroke(width = 1.6.dp.toPx())
-                )
-            }
-        }
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = Color(0x660B1328),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f))
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.92f),
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
-            )
         }
     }
 }

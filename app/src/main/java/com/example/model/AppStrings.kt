@@ -140,7 +140,15 @@ data class UiStrings(
     val threePlayersOption: String,
     val fourPlayersOption: String,
     val selectedLabel: String,
-    val lockedLabel: String
+    val lockedLabel: String,
+    val xoTurnLabel: String,
+    val xoWinLabel: String,
+    val xoDrawMsg: String,
+    val xoThinking: String,
+    val xoHint: String,
+    val xoVsAiLabel: String,
+    val xoTwoPlayersLabel: String,
+    val xoRoundLabel: String
 ) {
     fun difficultyLabel(diff: AiDifficulty): String = when (diff) {
         AiDifficulty.EASY -> difficultyEasy
@@ -181,7 +189,8 @@ val ArabicStrings = UiStrings(
         GameType.TERRITORY_PAINT to "حرب المساحات",
         GameType.TAP_RACE to "سباق النقر السريع",
         GameType.TABLE_HOCKEY to "هوكي الطاولة",
-        GameType.CHICKEN_STEAL to "سرقة الدجاج"
+        GameType.CHICKEN_STEAL to "سرقة الدجاج",
+        GameType.TIC_TAC_TOE to "X O (إكس أو)"
     ),
     gameDescs = mapOf(
         GameType.SNAKE to "ساحة واسعة وحركة سلسة بالإيماءات",
@@ -189,7 +198,8 @@ val ArabicStrings = UiStrings(
         GameType.TERRITORY_PAINT to "لوّن أكبر مساحة وسرق مناطق خصومك",
         GameType.TAP_RACE to "انقر بسرعة واصنع الفوز قبل الجميع",
         GameType.TABLE_HOCKEY to "سجّل الأهداف بدفع القرص بمضربك",
-        GameType.CHICKEN_STEAL to "التقط الدجاج من الوسط واخطف من خصومك"
+        GameType.CHICKEN_STEAL to "التقط الدجاج من الوسط واخطف من خصومك",
+        GameType.TIC_TAC_TOE to "رتّب ثلاثة رموز في صف واحد للفوز"
     ),
     actionPlay = "العب",
     actionReplay = "إعادة اللعب",
@@ -346,7 +356,15 @@ val ArabicStrings = UiStrings(
     threePlayersOption = "3 أشخاص",
     fourPlayersOption = "4 أشخاص",
     selectedLabel = "مختار",
-    lockedLabel = "مقفل"
+    lockedLabel = "مقفل",
+    xoTurnLabel = "دور",
+    xoWinLabel = "فاز",
+    xoDrawMsg = "تعادل! جولة متكافئة",
+    xoThinking = "يفكر...",
+    xoHint = "اضغط على أي مربع فارغ لوضع رمزك",
+    xoVsAiLabel = "ضد الذكاء الاصطناعي",
+    xoTwoPlayersLabel = "لاعبان على نفس الهاتف",
+    xoRoundLabel = "مباراة"
 )
 
 val EnglishStrings = UiStrings(
@@ -376,7 +394,8 @@ val EnglishStrings = UiStrings(
         GameType.TERRITORY_PAINT to "Territory Paint",
         GameType.TAP_RACE to "Tap Race",
         GameType.TABLE_HOCKEY to "Table Hockey",
-        GameType.CHICKEN_STEAL to "Chicken Steal"
+        GameType.CHICKEN_STEAL to "Chicken Steal",
+        GameType.TIC_TAC_TOE to "X O (Tic-Tac-Toe)"
     ),
     gameDescs = mapOf(
         GameType.SNAKE to "Huge arena & silky swipe steering",
@@ -384,7 +403,8 @@ val EnglishStrings = UiStrings(
         GameType.TERRITORY_PAINT to "Paint & steal the largest floor area",
         GameType.TAP_RACE to "Tap fast to cross the finish first",
         GameType.TABLE_HOCKEY to "Strike the puck into rival goals",
-        GameType.CHICKEN_STEAL to "Grab chicks & steal from rival stashes"
+        GameType.CHICKEN_STEAL to "Grab chicks & steal from rival stashes",
+        GameType.TIC_TAC_TOE to "Line up three in a row to win"
     ),
     actionPlay = "Play",
     actionReplay = "Play Again",
@@ -541,7 +561,15 @@ val EnglishStrings = UiStrings(
     threePlayersOption = "3 Players",
     fourPlayersOption = "4 Players",
     selectedLabel = "Selected",
-    lockedLabel = "Locked"
+    lockedLabel = "Locked",
+    xoTurnLabel = "Turn",
+    xoWinLabel = "Wins",
+    xoDrawMsg = "It's a Draw! Well played",
+    xoThinking = "Thinking...",
+    xoHint = "Tap any empty square to place your mark",
+    xoVsAiLabel = "vs AI",
+    xoTwoPlayersLabel = "2 Players Local",
+    xoRoundLabel = "Match"
 )
 
 fun stringsFor(language: AppLanguage): UiStrings =

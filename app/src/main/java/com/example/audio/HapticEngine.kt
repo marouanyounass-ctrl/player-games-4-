@@ -54,4 +54,19 @@ class HapticEngine(context: Context, @Volatile var enabled: Boolean = true) {
             }
         }
     }
+
+    /** Subtle crisp tick for placing a mark or draw notice. */
+    fun vibrateTap() {
+        if (!enabled) return
+        val v = vibrator ?: return
+        if (!v.hasVibrator()) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                v.vibrate(VibrationEffect.createOneShot(24, 95))
+            } else {
+                @Suppress("DEPRECATION")
+                v.vibrate(24)
+            }
+        }
+    }
 }
