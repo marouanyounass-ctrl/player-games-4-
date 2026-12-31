@@ -1,7 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -659,6 +664,16 @@ private fun FeaturedGamesCarousel(
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_party_hero_1798656251028)
     } else null
+    val heroPanTransition = rememberInfiniteTransition(label = "hero_bg_pan")
+    val heroPanFraction by heroPanTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hero_bg_pan_x"
+    )
 
     // Gentle auto-scroll that pauses while the user is dragging/swiping
     LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress) {
@@ -713,7 +728,7 @@ private fun FeaturedGamesCarousel(
                     .clickable { onStartGame(game) }
                     .testTag("carousel_slide_${game.storageKey}")
             ) {
-                // Subtle hero artwork background
+                // Subtle hero artwork background slowly panning left <-> right while text/buttons stay fixed
                 AsyncImage(
                     model = R.drawable.img_party_hero_1798656251028,
                     contentDescription = s.gameTitles[game].orEmpty(),
@@ -722,7 +737,12 @@ private fun FeaturedGamesCarousel(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(0.32f)
+                        .graphicsLayer {
+                            scaleX = 1.24f
+                            scaleY = 1.24f
+                            translationX = heroPanFraction * size.width * 0.085f
+                        }
+                        .alpha(0.36f)
                 )
 
                 // Rich game-accented gradient scrim

@@ -138,7 +138,9 @@ data class UiStrings(
     val onePlayerOption: String,
     val twoPlayersOption: String,
     val threePlayersOption: String,
-    val fourPlayersOption: String
+    val fourPlayersOption: String,
+    val selectedLabel: String,
+    val lockedLabel: String
 ) {
     fun difficultyLabel(diff: AiDifficulty): String = when (diff) {
         AiDifficulty.EASY -> difficultyEasy
@@ -342,7 +344,9 @@ val ArabicStrings = UiStrings(
     onePlayerOption = "ألعب وحدي",
     twoPlayersOption = "شخصان",
     threePlayersOption = "3 أشخاص",
-    fourPlayersOption = "4 أشخاص"
+    fourPlayersOption = "4 أشخاص",
+    selectedLabel = "مختار",
+    lockedLabel = "مقفل"
 )
 
 val EnglishStrings = UiStrings(
@@ -535,7 +539,9 @@ val EnglishStrings = UiStrings(
     onePlayerOption = "Solo (1P)",
     twoPlayersOption = "2 Players",
     threePlayersOption = "3 Players",
-    fourPlayersOption = "4 Players"
+    fourPlayersOption = "4 Players",
+    selectedLabel = "Selected",
+    lockedLabel = "Locked"
 )
 
 fun stringsFor(language: AppLanguage): UiStrings =

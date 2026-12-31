@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -74,22 +76,27 @@ import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 private const val CHICKEN_DURATION_SEC = 40f
-private const val PEN_RADIUS = 0.165f
-private const val NEST_RADIUS = 0.115f
-private const val RUNNER_RADIUS = 0.044f
-private const val INITIAL_CHICKS = 12
+// Slightly smaller circular arena centered at (0, 0) where 1.0 = half of Canvas side
+private const val FARM_ARENA_RADIUS = 0.88f
+private const val PEN_RADIUS = 0.30f
+private const val NEST_ORBIT = 0.64f
+private const val NEST_RADIUS = 0.19f
+private const val RUNNER_RADIUS = 0.085f
+private const val CHICK_RADIUS = 0.052f
+private const val INITIAL_CHICKS = 11
 
-private const val CHICK_FLEE_RADIUS = 0.22f
-private const val CHICK_MAX_FLEE_SPEED = 0.22f
-private const val CHICK_WANDER_SPEED = 0.065f
-private const val CHICK_BOUNDS_MIN = 0.16f
-private const val CHICK_BOUNDS_MAX = 0.84f
+private const val FARMER_WALK_SPEED = 0.56f
+private const val FARMER_RUN_SPEED = 0.96f
+private const val CHICK_FLEE_RADIUS = 0.42f
+private const val CHICK_MAX_FLEE_SPEED = 0.54f
+private const val CHICK_WALK_SPEED = 0.17f
 
 private data class FreeChicken(
     var x: Float,
@@ -97,8 +104,11 @@ private data class FreeChicken(
     val phase: Float,
     var vx: Float = 0f,
     var vy: Float = 0f,
+    var facingAngle: Float = Random.nextFloat() * 6.283f,
+    var stridePhase: Float = Random.nextFloat() * 6.283f,
     var wanderAngle: Float = Random.nextFloat() * 6.283f,
     var wanderTimer: Float = 0.6f + Random.nextFloat() * 1.4f,
+    var restTimer: Float = 0f,
     var scaredTimer: Float = 0f
 )
 
@@ -117,10 +127,12 @@ private class ChickenRunner(
     var stashCount: Int = 0,
     var stealShield: Float = 0f,
     var nestRaidCooldown: Float = 0f,
-    var botTargetX: Float = 0.5f,
-    var botTargetY: Float = 0.5f,
+    var botTargetX: Float = 0f,
+    var botTargetY: Float = 0f,
     var botTimer: Float = 0.25f,
     var facingAngle: Float = 0f,
+    var walkPhase: Float = 0f,
+    var dustTimer: Float = 0f,
     var speedBoostTimer: Float = 0f
 )
 
@@ -164,12 +176,15 @@ fun ChickenStealScreen(
     val participants = remember(playerCount) { buildParticipants(playerCount) }
     val runners = remember(playerCount) {
         participants.map { p ->
-            val (nx, ny) = when (p.id) {
-                PlayerId.RED -> 0.16f to 0.86f
-                PlayerId.BLUE -> 0.84f to 0.14f
-                PlayerId.GREEN -> 0.16f to 0.14f
-                PlayerId.YELLOW -> 0.84f to 0.86f
+            val nestAngleDeg = when (p.id) {
+                PlayerId.RED -> 135.0    // bottom-left
+                PlayerId.BLUE -> -45.0   // top-right
+                PlayerId.GREEN -> -135.0 // top-left
+                PlayerId.YELLOW -> 45.0  // bottom-right
             }
+            val rad = nestAngleDeg * PI / 180.0
+            val nx = (cos(rad) * NEST_ORBIT).toFloat()
+            val ny = (sin(rad) * NEST_ORBIT).toFloat()
             ChickenRunner(
                 id = p.id,
                 isBot = p.isBot,
@@ -177,7 +192,7 @@ fun ChickenStealScreen(
                 nestY = ny,
                 x = nx,
                 y = ny,
-                facingAngle = atan2(0.5f - ny, 0.5f - nx)
+                facingAngle = atan2(-ny, -nx)
             )
         }
     }
@@ -207,11 +222,11 @@ fun ChickenStealScreen(
 
     fun spawnCenterChick() {
         val a = Random.nextFloat() * PI * 2.0
-        val r = Random.nextFloat() * (PEN_RADIUS * 0.78f)
+        val r = Random.nextFloat() * (PEN_RADIUS * 0.80f)
         freeChicks.add(
             FreeChicken(
-                x = (0.5 + cos(a) * r).toFloat(),
-                y = (0.5 + sin(a) * r).toFloat(),
+                x = (cos(a) * r).toFloat(),
+                y = (sin(a) * r).toFloat(),
                 phase = Random.nextFloat() * 6.28f
             )
         )
@@ -220,7 +235,7 @@ fun ChickenStealScreen(
     fun emitFeathers(x: Float, y: Float, color: Color, count: Int) {
         repeat(count) {
             val a = Random.nextFloat() * PI * 2.0
-            val sp = 0.14f + Random.nextFloat() * 0.28f
+            val sp = 0.25f + Random.nextFloat() * 0.45f
             feathers.add(
                 FeatherBurst(x, y, (cos(a) * sp).toFloat(), (sin(a) * sp).toFloat(), color, 1f)
             )
@@ -234,34 +249,32 @@ fun ChickenStealScreen(
         val ny = pos.y / h
         return when (playerCount) {
             1 -> PlayerId.RED
-            2 -> if (ny >= 0.5f) PlayerId.RED else PlayerId.BLUE
+            2 -> if (nx < 0.5f) PlayerId.RED else PlayerId.BLUE
             3 -> when {
-                ny < 0.5f -> PlayerId.GREEN
-                nx < 0.5f -> PlayerId.RED
+                ny < 0.5f && nx < 0.5f -> PlayerId.GREEN
+                ny >= 0.5f && nx < 0.5f -> PlayerId.RED
                 else -> PlayerId.BLUE
             }
             else -> when {
                 ny < 0.5f && nx < 0.5f -> PlayerId.GREEN
-                ny < 0.5f && nx >= 0.5f -> PlayerId.YELLOW
+                ny < 0.5f && nx >= 0.5f -> PlayerId.BLUE
                 ny >= 0.5f && nx < 0.5f -> PlayerId.RED
-                else -> PlayerId.BLUE
+                else -> PlayerId.YELLOW
             }
         }
     }
 
     fun updateBotTarget(bot: ChickenRunner) {
         if (bot.carrying) {
-            // Sprint back home to deposit!
             bot.botTargetX = bot.nestX
             bot.botTargetY = bot.nestY
             return
         }
 
-        // On Hard (or opportunistically on Medium), try stealing from a nearby carrier
         val stealRange = when (aiDifficulty) {
             AiDifficulty.EASY -> 0.0f
-            AiDifficulty.MEDIUM -> 0.24f
-            AiDifficulty.HARD -> 0.45f
+            AiDifficulty.MEDIUM -> 0.44f
+            AiDifficulty.HARD -> 0.78f
         }
         val carrier = if (stealRange > 0f) {
             runners.filter { it.id != bot.id && it.carrying && it.stealShield <= 0f }
@@ -269,13 +282,12 @@ fun ChickenStealScreen(
                 ?.takeIf { hypot(it.x - bot.x, it.y - bot.y) < stealRange }
         } else null
 
-        if (carrier != null && (aiDifficulty == AiDifficulty.HARD || Random.nextFloat() < 0.45f)) {
+        if (carrier != null && (aiDifficulty == AiDifficulty.HARD || Random.nextFloat() < 0.42f)) {
             bot.botTargetX = carrier.x
             bot.botTargetY = carrier.y
             return
         }
 
-        // Otherwise grab closest free chick in center pen
         val nearestChick = freeChicks.minByOrNull { hypot(it.x - bot.x, it.y - bot.y) }
         if (nearestChick != null) {
             bot.botTargetX = nearestChick.x
@@ -283,15 +295,14 @@ fun ChickenStealScreen(
             return
         }
 
-        // If pen empty, raid richest rival nest!
         val richestNest = runners.filter { it.id != bot.id && it.stashCount > 0 }
             .maxByOrNull { it.stashCount }
         if (richestNest != null) {
             bot.botTargetX = richestNest.nestX
             bot.botTargetY = richestNest.nestY
         } else {
-            bot.botTargetX = 0.5f
-            bot.botTargetY = 0.5f
+            bot.botTargetX = 0f
+            bot.botTargetY = 0f
         }
     }
 
@@ -314,7 +325,7 @@ fun ChickenStealScreen(
 
         var lastNanos = 0L
         var respawnTimer = 4.5f
-        var powerSpawnTimer = 5.5f
+        var powerSpawnTimer = 6.0f
 
         while (!finished && !disposed && isActive) {
             withFrameNanos { nanos ->
@@ -329,7 +340,6 @@ fun ChickenStealScreen(
                 timeLeft = (timeLeft - dt).coerceAtLeast(0f)
                 if (stealFlashTimer > 0f) stealFlashTimer = (stealFlashTimer - dt).coerceAtLeast(0f)
 
-                // Periodically hatch bonus chicks so the pen stays lively
                 respawnTimer -= dt
                 if (respawnTimer <= 0f) {
                     respawnTimer = 4.2f
@@ -338,10 +348,12 @@ fun ChickenStealScreen(
                     }
                 }
 
-                // Natural interactive fleeing & wandering behavior for loose chickens
+                // Natural interactive chickens: idle pecking pauses, gentle walking, startled darting flee
+                val chickMaxDist = FARM_ARENA_RADIUS - CHICK_RADIUS * 1.45f
                 for (c in freeChicks) {
                     var fleeX = 0f
                     var fleeY = 0f
+                    var nearestDanger = 99f
                     var threatened = false
                     for (r in runners) {
                         val dx = c.x - r.x
@@ -349,93 +361,112 @@ fun ChickenStealScreen(
                         val dist = hypot(dx, dy)
                         if (dist in 0.001f..CHICK_FLEE_RADIUS) {
                             threatened = true
+                            if (dist < nearestDanger) nearestDanger = dist
                             val urgency = (1f - dist / CHICK_FLEE_RADIUS).coerceIn(0f, 1f)
                             val nx = dx / dist
                             val ny = dy / dist
-                            // Subtle playful weave so chickens dodge organically rather than straight lines
-                            val weave = sin(animTime * 6.5f + c.phase) * 0.28f
-                            fleeX += (nx - ny * weave) * (0.45f + urgency * 0.95f)
-                            fleeY += (ny + nx * weave) * (0.45f + urgency * 0.95f)
+                            val weave = sin(animTime * 5.8f + c.phase) * 0.34f
+                            fleeX += (nx - ny * weave) * (0.4f + urgency * 1.15f)
+                            fleeY += (ny + nx * weave) * (0.4f + urgency * 1.15f)
                         }
                     }
 
+                    // Smooth curve away from the circular wooden fence so fleeing chickens never trap themselves
+                    val distFromCenter = hypot(c.x, c.y)
+                    if (distFromCenter > chickMaxDist * 0.72f && distFromCenter > 0.001f) {
+                        val wallUrgency = ((distFromCenter - chickMaxDist * 0.72f) / (chickMaxDist * 0.28f)).coerceIn(0f, 1f)
+                        val rx = -c.x / distFromCenter
+                        val ry = -c.y / distFromCenter
+                        // Add slight tangential curl so they scamper around the curve gracefully
+                        fleeX += (rx - ry * 0.45f) * wallUrgency * 1.15f
+                        fleeY += (ry + rx * 0.45f) * wallUrgency * 1.15f
+                    }
+
+                    var desiredVx = 0f
+                    var desiredVy = 0f
                     if (threatened) {
-                        c.scaredTimer = 0.45f
+                        c.scaredTimer = 0.55f
+                        c.restTimer = 0f
+                        val urgency = (1f - nearestDanger / CHICK_FLEE_RADIUS).coerceIn(0.25f, 1f)
                         val fLen = hypot(fleeX, fleeY).coerceAtLeast(0.001f)
-                        val fx = fleeX / fLen
-                        val fy = fleeY / fLen
-                        c.vx += fx * 0.95f * dt
-                        c.vy += fy * 0.95f * dt
+                        val targetSpd = CHICK_WALK_SPEED + (CHICK_MAX_FLEE_SPEED - CHICK_WALK_SPEED) * urgency
+                        desiredVx = (fleeX / fLen) * targetSpd
+                        desiredVy = (fleeY / fLen) * targetSpd
                     } else {
                         if (c.scaredTimer > 0f) c.scaredTimer = (c.scaredTimer - dt).coerceAtLeast(0f)
-                        c.wanderTimer -= dt
-                        if (c.wanderTimer <= 0f) {
-                            c.wanderTimer = 0.8f + Random.nextFloat() * 1.4f
-                            // Bias gently back toward center pen when idle
-                            val toCenterX = 0.5f - c.x
-                            val toCenterY = 0.5f - c.y
-                            c.wanderAngle = if (hypot(toCenterX, toCenterY) > PEN_RADIUS * 0.9f) {
-                                atan2(toCenterY, toCenterX) + (Random.nextFloat() - 0.5f) * 1.1f
-                            } else {
-                                Random.nextFloat() * (2f * PI.toFloat())
+                        if (c.restTimer > 0f) {
+                            c.restTimer = (c.restTimer - dt).coerceAtLeast(0f)
+                            desiredVx = 0f
+                            desiredVy = 0f
+                        } else {
+                            c.wanderTimer -= dt
+                            if (c.wanderTimer <= 0f) {
+                                if (Random.nextFloat() < 0.34f) {
+                                    // Brief cute pecking pause
+                                    c.restTimer = 0.45f + Random.nextFloat() * 0.85f
+                                    c.wanderTimer = 0.8f + Random.nextFloat() * 1.2f
+                                } else {
+                                    c.wanderTimer = 0.9f + Random.nextFloat() * 1.5f
+                                    c.wanderAngle = if (distFromCenter > PEN_RADIUS * 1.25f) {
+                                        atan2(-c.y, -c.x) + (Random.nextFloat() - 0.5f) * 1.2f
+                                    } else {
+                                        Random.nextFloat() * (2f * PI.toFloat())
+                                    }
+                                }
                             }
+                            desiredVx = cos(c.wanderAngle) * CHICK_WALK_SPEED
+                            desiredVy = sin(c.wanderAngle) * CHICK_WALK_SPEED
                         }
-                        c.vx += cos(c.wanderAngle) * CHICK_WANDER_SPEED * 2.2f * dt
-                        c.vy += sin(c.wanderAngle) * CHICK_WANDER_SPEED * 2.2f * dt
                     }
 
-                    // Gentle pull back toward center if pushed too far out into corner nests
-                    val distCenter = hypot(c.x - 0.5f, c.y - 0.5f)
-                    if (distCenter > 0.30f) {
-                        val pull = ((distCenter - 0.30f) * 2.6f).coerceAtMost(1.0f)
-                        c.vx += ((0.5f - c.x) / distCenter) * pull * dt
-                        c.vy += ((0.5f - c.y) / distCenter) * pull * dt
-                    }
-
-                    // Balanced damping & speed cap so chasing feels playful and achievable
-                    val cDamp = (1f - 3.8f * dt).coerceIn(0.6f, 0.98f)
-                    c.vx *= cDamp
-                    c.vy *= cDamp
-                    val maxSpd = if (c.scaredTimer > 0f) CHICK_MAX_FLEE_SPEED else CHICK_WANDER_SPEED
-                    val curSpd = hypot(c.vx, c.vy)
-                    if (curSpd > maxSpd) {
-                        val scale = maxSpd / curSpd
-                        c.vx *= scale
-                        c.vy *= scale
-                    }
+                    // Progressive natural acceleration & smooth glide-to-stop
+                    val accelRate = if (threatened) 7.5f else 3.8f
+                    val blend = (1f - exp(-accelRate * dt)).coerceIn(0f, 1f)
+                    c.vx += (desiredVx - c.vx) * blend
+                    c.vy += (desiredVy - c.vy) * blend
 
                     c.x += c.vx * dt
                     c.y += c.vy * dt
-                    // Soft bounce off farmyard boundaries so chickens never get trapped
-                    if (c.x < CHICK_BOUNDS_MIN) {
-                        c.x = CHICK_BOUNDS_MIN
-                        c.vx = kotlin.math.abs(c.vx) * 0.7f
-                    } else if (c.x > CHICK_BOUNDS_MAX) {
-                        c.x = CHICK_BOUNDS_MAX
-                        c.vx = -kotlin.math.abs(c.vx) * 0.7f
+
+                    val curSpd = hypot(c.vx, c.vy)
+                    if (curSpd > 0.025f) {
+                        val targetAng = atan2(c.vy, c.vx)
+                        var diff = targetAng - c.facingAngle
+                        while (diff > PI) diff -= (2.0 * PI).toFloat()
+                        while (diff < -PI) diff += (2.0 * PI).toFloat()
+                        c.facingAngle += diff * (dt * 10f).coerceAtMost(1f)
+                        c.stridePhase += curSpd * dt * (if (c.scaredTimer > 0f) 38f else 26f)
                     }
-                    if (c.y < CHICK_BOUNDS_MIN) {
-                        c.y = CHICK_BOUNDS_MIN
-                        c.vy = kotlin.math.abs(c.vy) * 0.7f
-                    } else if (c.y > CHICK_BOUNDS_MAX) {
-                        c.y = CHICK_BOUNDS_MAX
-                        c.vy = -kotlin.math.abs(c.vy) * 0.7f
+
+                    // Keep chickens cleanly inside the circular wooden fence with soft bounce
+                    val dCenter = hypot(c.x, c.y)
+                    if (dCenter > chickMaxDist && dCenter > 0.001f) {
+                        val nx = c.x / dCenter
+                        val ny = c.y / dCenter
+                        c.x = nx * chickMaxDist
+                        c.y = ny * chickMaxDist
+                        val vn = c.vx * nx + c.vy * ny
+                        if (vn > 0f) {
+                            c.vx -= 1.6f * vn * nx
+                            c.vy -= 1.6f * vn * ny
+                        }
                     }
                 }
 
-                // Spawn glowing Power-Ups across the rural pasture
+                // Spawn glowing Power-Ups inside the circular farmyard
                 powerSpawnTimer -= dt
                 if (powerSpawnTimer <= 0f) {
-                    powerSpawnTimer = 6.5f + Random.nextFloat() * 3.0f
+                    powerSpawnTimer = 6.8f + Random.nextFloat() * 3.0f
                     if (powerUps.size < 2) {
-                        val px = 0.20f + Random.nextFloat() * 0.60f
-                        val py = 0.20f + Random.nextFloat() * 0.60f
+                        val a = Random.nextFloat() * PI * 2.0
+                        val r = Random.nextFloat() * (FARM_ARENA_RADIUS * 0.62f)
                         val kind = PowerUpType.entries[Random.nextInt(PowerUpType.entries.size)]
-                        powerUps.add(FarmPowerUp(px, py, kind))
+                        powerUps.add(FarmPowerUp((cos(a) * r).toFloat(), (sin(a) * r).toFloat(), kind))
                     }
                 }
 
-                // Update runners (AI + physics)
+                // Update farmers with realistic walk/run velocity, progressive acceleration & smooth braking
+                val runnerMaxDist = FARM_ARENA_RADIUS - RUNNER_RADIUS * 1.08f
                 for (r in runners) {
                     if (r.stealShield > 0f) r.stealShield = (r.stealShield - dt).coerceAtLeast(0f)
                     if (r.nestRaidCooldown > 0f) r.nestRaidCooldown = (r.nestRaidCooldown - dt).coerceAtLeast(0f)
@@ -446,7 +477,7 @@ fun ChickenStealScreen(
                         if (r.botTimer <= 0f) {
                             r.botTimer = when (aiDifficulty) {
                                 AiDifficulty.EASY -> 0.55f + Random.nextFloat() * 0.35f
-                                AiDifficulty.MEDIUM -> 0.25f + Random.nextFloat() * 0.15f
+                                AiDifficulty.MEDIUM -> 0.24f + Random.nextFloat() * 0.14f
                                 AiDifficulty.HARD -> 0.11f + Random.nextFloat() * 0.06f
                             }
                             updateBotTarget(r)
@@ -455,54 +486,99 @@ fun ChickenStealScreen(
                         val dy = r.botTargetY - r.y
                         val d = hypot(dx, dy).coerceAtLeast(0.005f)
                         val spdScale = when (aiDifficulty) {
-                            AiDifficulty.EASY -> 0.68f
-                            AiDifficulty.MEDIUM -> 0.94f
-                            AiDifficulty.HARD -> 1.15f
+                            AiDifficulty.EASY -> 0.62f
+                            AiDifficulty.MEDIUM -> 0.86f
+                            AiDifficulty.HARD -> 1.0f
                         }
-                        r.inputX = (dx / d) * spdScale
-                        r.inputY = (dy / d) * spdScale
+                        // Slow down slightly as bot arrives at target (realistic deceleration)
+                        val arrivalFactor = (d / 0.22f).coerceIn(0.32f, 1f)
+                        r.inputX = (dx / d) * spdScale * arrivalFactor
+                        r.inputY = (dy / d) * spdScale * arrivalFactor
                     }
 
-                    // Carrying slightly slows runner; Speed Power-Up grants +45% sprint!
-                    val carryPenalty = if (r.carrying) 0.88f else 1.0f
-                    val speedMult = if (r.speedBoostTimer > 0f) 1.45f else 1.0f
-                    val accel = 2.65f * carryPenalty * speedMult
-                    r.vx += r.inputX * accel * dt
-                    r.vy += r.inputY * accel * dt
-                    val damp = (1f - 5.2f * dt).coerceIn(0.6f, 0.99f)
-                    r.vx *= damp
-                    r.vy *= damp
-                    r.x = (r.x + r.vx * dt).coerceIn(RUNNER_RADIUS, 1f - RUNNER_RADIUS)
-                    r.y = (r.y + r.vy * dt).coerceIn(RUNNER_RADIUS, 1f - RUNNER_RADIUS)
+                    val inputMag = hypot(r.inputX, r.inputY).coerceIn(0f, 1f)
+                    val carryPenalty = if (r.carrying) 0.86f else 1.0f
+                    val boostMult = if (r.speedBoostTimer > 0f) 1.38f else 1.0f
+                    // Smooth walk -> run speed curve based on how far player drags
+                    val targetSpeed = when {
+                        inputMag <= 0.04f -> 0f
+                        inputMag < 0.55f -> FARMER_WALK_SPEED * (inputMag / 0.55f)
+                        else -> FARMER_WALK_SPEED + (FARMER_RUN_SPEED - FARMER_WALK_SPEED) * ((inputMag - 0.55f) / 0.45f)
+                    } * carryPenalty * boostMult
+
+                    val dirX = if (inputMag > 0.04f) r.inputX / inputMag else 0f
+                    val dirY = if (inputMag > 0.04f) r.inputY / inputMag else 0f
+                    val desiredVx = dirX * targetSpeed
+                    val desiredVy = dirY * targetSpeed
+
+                    // Realistic inertia: progressive ramp-up on acceleration, gradual grounded braking when stopping
+                    val accelRate = if (inputMag > 0.04f) 5.8f else 7.2f
+                    val blend = (1f - exp(-accelRate * dt)).coerceIn(0f, 1f)
+                    r.vx += (desiredVx - r.vx) * blend
+                    r.vy += (desiredVy - r.vy) * blend
+
+                    r.x += r.vx * dt
+                    r.y += r.vy * dt
+
+                    // Circular wooden fence boundary clamping
+                    val distCenter = hypot(r.x, r.y)
+                    if (distCenter > runnerMaxDist && distCenter > 0.001f) {
+                        val nx = r.x / distCenter
+                        val ny = r.y / distCenter
+                        r.x = nx * runnerMaxDist
+                        r.y = ny * runnerMaxDist
+                        val radialOut = r.vx * nx + r.vy * ny
+                        if (radialOut > 0f) {
+                            r.vx -= radialOut * nx * 1.15f
+                            r.vy -= radialOut * ny * 1.15f
+                        }
+                    }
 
                     val moveSpeed = hypot(r.vx, r.vy)
-                    if (moveSpeed > 0.04f) {
+                    if (moveSpeed > 0.03f) {
                         val targetAngle = atan2(r.vy, r.vx)
                         var diff = targetAngle - r.facingAngle
                         while (diff > PI) diff -= (2.0 * PI).toFloat()
                         while (diff < -PI) diff += (2.0 * PI).toFloat()
-                        r.facingAngle += diff * (dt * 12f).coerceAtMost(1f)
+                        r.facingAngle += diff * (dt * 9.5f).coerceAtMost(1f)
+                        r.walkPhase += moveSpeed * dt * 19f
                     }
 
-                    // Pick up free chick from center pen
+                    // Subtle dust puffs when running fast or braking hard
+                    r.dustTimer -= dt
+                    if (r.dustTimer <= 0f && moveSpeed > FARMER_WALK_SPEED * 0.92f) {
+                        r.dustTimer = 0.14f
+                        feathers.add(
+                            FeatherBurst(
+                                x = r.x - cos(r.facingAngle) * RUNNER_RADIUS * 0.7f,
+                                y = r.y - sin(r.facingAngle) * RUNNER_RADIUS * 0.7f,
+                                vx = -r.vx * 0.18f + (Random.nextFloat() - 0.5f) * 0.08f,
+                                vy = -r.vy * 0.18f + (Random.nextFloat() - 0.5f) * 0.08f,
+                                color = Color(0xFFE7D3A7),
+                                life = 0.6f
+                            )
+                        )
+                    }
+
+                    // Pick up free chick
                     if (!r.carrying) {
                         val hitIdx = freeChicks.indexOfFirst {
-                            hypot(it.x - r.x, it.y - r.y) < RUNNER_RADIUS + 0.055f
+                            hypot(it.x - r.x, it.y - r.y) < RUNNER_RADIUS + CHICK_RADIUS * 1.35f
                         }
                         if (hitIdx >= 0) {
                             val grabbed = freeChicks.removeAt(hitIdx)
                             r.carrying = true
-                            r.stealShield = 0.5f
-                            emitFeathers(grabbed.x, grabbed.y, Color(0xFFFFE57F), 7)
+                            r.stealShield = 0.55f
+                            emitFeathers(grabbed.x, grabbed.y, Color(0xFFFFE57F), 8)
                             soundEngine.playCluck()
                             if (r.isBot) updateBotTarget(r)
                         }
                     }
 
-                    // Power-Up pickups across the farmyard
+                    // Power-Up pickups
                     for (i in powerUps.lastIndex downTo 0) {
                         val pu = powerUps[i]
-                        if (hypot(r.x - pu.x, r.y - pu.y) <= RUNNER_RADIUS + 0.055f) {
+                        if (hypot(r.x - pu.x, r.y - pu.y) <= RUNNER_RADIUS + 0.085f) {
                             powerUps.removeAt(i)
                             emitFeathers(pu.x, pu.y, pu.type.glowColor, 14)
                             soundEngine.playPowerUp()
@@ -517,8 +593,8 @@ fun ChickenStealScreen(
                         }
                     }
 
-                    // Deposit carried chick into own nest!
-                    if (r.carrying && hypot(r.x - r.nestX, r.y - r.nestY) < NEST_RADIUS * 0.95f) {
+                    // Deposit carried chick into own nest
+                    if (r.carrying && hypot(r.x - r.nestX, r.y - r.nestY) < NEST_RADIUS * 1.05f) {
                         r.carrying = false
                         r.stashCount++
                         emitFeathers(r.nestX, r.nestY, r.id.glowColor, 14)
@@ -526,11 +602,11 @@ fun ChickenStealScreen(
                         if (r.isBot) updateBotTarget(r)
                     }
 
-                    // Raid rival nest if empty-handed & rival has chicks
+                    // Raid rival nest if empty-handed
                     if (!r.carrying && r.nestRaidCooldown <= 0f) {
                         for (rival in runners) {
                             if (rival.id == r.id || rival.stashCount <= 0) continue
-                            if (hypot(r.x - rival.nestX, r.y - rival.nestY) < NEST_RADIUS * 0.85f) {
+                            if (hypot(r.x - rival.nestX, r.y - rival.nestY) < NEST_RADIUS * 0.90f) {
                                 rival.stashCount--
                                 r.carrying = true
                                 r.stealShield = 0.9f
@@ -546,7 +622,7 @@ fun ChickenStealScreen(
                     }
                 }
 
-                // Player-to-player bump & live mid-field Chicken Steal!
+                // Player-to-player bump & steal
                 for (i in 0 until runners.size) {
                     val a = runners[i]
                     for (j in i + 1 until runners.size) {
@@ -554,7 +630,7 @@ fun ChickenStealScreen(
                         val dx = b.x - a.x
                         val dy = b.y - a.y
                         val dist = hypot(dx, dy)
-                        val minDist = RUNNER_RADIUS * 2.05f
+                        val minDist = RUNNER_RADIUS * 2.02f
                         if (dist in 0.0001f..minDist) {
                             val nx = dx / dist
                             val ny = dy / dist
@@ -563,10 +639,10 @@ fun ChickenStealScreen(
                             a.y -= ny * overlap
                             b.x += nx * overlap
                             b.y += ny * overlap
-                            a.vx -= nx * 0.55f
-                            a.vy -= ny * 0.55f
-                            b.vx += nx * 0.55f
-                            b.vy += ny * 0.55f
+                            a.vx -= nx * 0.42f
+                            a.vy -= ny * 0.42f
+                            b.vx += nx * 0.42f
+                            b.vy += ny * 0.42f
 
                             if (a.carrying && !b.carrying && a.stealShield <= 0f) {
                                 a.carrying = false
@@ -593,7 +669,7 @@ fun ChickenStealScreen(
                     }
                 }
 
-                // Update feathers
+                // Update feathers & footstep dust
                 for (i in feathers.lastIndex downTo 0) {
                     val f = feathers[i]
                     val next = f.life - dt * 2.2f
@@ -664,18 +740,21 @@ fun ChickenStealScreen(
                                 val dist = hypot(dx, dy)
                                 val runner = runners.firstOrNull { it.id == drag.owner }
                                 if (runner != null && dist > 6f) {
-                                    val strength = (dist / 66f).coerceIn(0f, 1f)
+                                    val strength = (dist / 64f).coerceIn(0f, 1f)
                                     runner.inputX = (dx / dist) * strength
                                     runner.inputY = (dy / dist) * strength
-                                    if (dist > 90f) {
+                                    if (dist > 88f) {
                                         activeDrags[change.id] = ChickenDrag(
                                             owner = drag.owner,
                                             origin = Offset(
-                                                change.position.x - (dx / dist) * 68f,
-                                                change.position.y - (dy / dist) * 68f
+                                                change.position.x - (dx / dist) * 66f,
+                                                change.position.y - (dy / dist) * 66f
                                             )
                                         )
                                     }
+                                } else if (runner != null) {
+                                    runner.inputX = 0f
+                                    runner.inputY = 0f
                                 }
                                 change.consume()
                             } else {
@@ -699,9 +778,10 @@ fun ChickenStealScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Single compact landscape top HUD: utility bar + player chick counters + timer pill
+            // Compact landscape HUD
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -770,95 +850,93 @@ fun ChickenStealScreen(
                 }
             }
 
-            // Farmyard Arena
+            // Centered circular farmyard arena (true circle in landscape)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color(0xFF7B6D3D))
-                    .border(3.dp, Color(0xFF9E6E42), RoundedCornerShape(24.dp))
+                    .weight(1f),
+                contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(1f)
+                ) {
                     if (readTick < 0L || size.minDimension <= 4f) return@Canvas
-                    val w = size.width
-                    val h = size.height
-                    val sMin = size.minDimension
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val scale = size.minDimension / 2f
 
-                    // Warm rural countryside pasture (بادية ريفية) with woven-straw center nest
-                    drawFarmArena(penRadiusNorm = PEN_RADIUS, timeSec = animTime)
+                    drawFarmArena(
+                        arenaRadius = FARM_ARENA_RADIUS,
+                        penRadius = PEN_RADIUS,
+                        timeSec = animTime
+                    )
 
-                    // Subtle drag zone dividers
-                    if (playerCount >= 2) {
-                        drawLine(Color(0x285B4324), Offset(0f, h / 2f), Offset(w, h / 2f), 1.5.dp.toPx())
-                    }
-                    if (playerCount >= 3) {
-                        val startY = if (playerCount == 3) h / 2f else 0f
-                        drawLine(Color(0x285B4324), Offset(w / 2f, startY), Offset(w / 2f, h), 1.5.dp.toPx())
-                    }
-
-                    // Player Corner Hay Nests / Stashes
-                    val nestR = (NEST_RADIUS * sMin).coerceAtLeast(18f)
+                    // Corner Hay Nests seated along the inner perimeter of the circular farmyard
+                    val nestR = (NEST_RADIUS * scale).coerceAtLeast(16f)
                     for (r in runners) {
-                        val nx = r.nestX * w
-                        val ny = r.nestY * h
+                        val nc = Offset(center.x + r.nestX * scale, center.y + r.nestY * scale)
                         drawCornerHayNest(
-                            center = Offset(nx, ny),
+                            center = nc,
                             radius = nestR,
                             ownerColor = r.id.color
                         )
-                        // Mini fluffy chickens sitting safely in stash (up to 6 drawn visually)
                         val showCount = r.stashCount.coerceAtMost(6)
                         for (k in 0 until showCount) {
                             val a = k * (PI * 2.0 / 6.0)
-                            val cx = nx + (cos(a) * nestR * 0.48f).toFloat()
-                            val cy = ny + (sin(a) * nestR * 0.48f).toFloat()
+                            val cx = nc.x + (cos(a) * nestR * 0.46f).toFloat()
+                            val cy = nc.y + (sin(a) * nestR * 0.46f).toFloat()
                             drawChicken(
                                 center = Offset(cx, cy),
-                                radius = (nestR * 0.22f).coerceAtLeast(6f),
-                                bobOffset = sin(animTime * 4f + k) * 1.2.dp.toPx(),
+                                radius = (nestR * 0.23f).coerceAtLeast(5.5f),
+                                bobOffset = sin(animTime * 4f + k) * 1.1.dp.toPx(),
                                 goldenTint = false
                             )
                         }
                     }
 
-                    // Free bouncing fluffy chickens inside the pasture (hop faster when fleeing!)
-                    val chickR = (sMin * 0.025f).coerceAtLeast(7.5f)
+                    // Free bouncing fluffy chickens facing their movement direction
+                    val chickR = (CHICK_RADIUS * scale).coerceAtLeast(7f)
                     for (c in freeChicks) {
                         val isScared = c.scaredTimer > 0f
-                        val bobFreq = if (isScared) 14f else 5f
-                        val bobAmp = if (isScared) 4.4.dp.toPx() else 2.8.dp.toPx()
+                        val spd = hypot(c.vx, c.vy)
+                        val bobFreq = if (isScared) 15f else if (spd > 0.04f) 7f else 2.2f
+                        val bobAmp = if (isScared) 3.8.dp.toPx() else if (spd > 0.04f) 2.2.dp.toPx() else 0.8.dp.toPx()
                         val bob = sin(animTime * bobFreq + c.phase) * bobAmp
-                        val center = Offset(c.x * w, c.y * h)
+                        val pos = Offset(center.x + c.x * scale, center.y + c.y * scale)
                         if (isScared) {
                             drawCircle(
-                                color = Color(0x55FFF59D),
+                                color = Color(0x50FFF59D),
                                 radius = chickR * 1.45f,
-                                center = center
+                                center = pos
                             )
                         }
                         drawChicken(
-                            center = center,
+                            center = pos,
                             radius = chickR,
                             bobOffset = bob,
-                            goldenTint = false
+                            goldenTint = false,
+                            facingAngleRad = c.facingAngle,
+                            scared = isScared,
+                            stridePhase = c.stridePhase
                         )
                     }
 
-                    // Glowing Power-Up orbs across the farmyard pasture
+                    // Power-Up orbs inside the circle
                     for (pu in powerUps) {
                         drawPowerUpOrb(
-                            center = Offset(pu.x * w, pu.y * h),
-                            radius = (sMin * 0.044f).coerceAtLeast(11f),
+                            center = Offset(center.x + pu.x * scale, center.y + pu.y * scale),
+                            radius = (scale * 0.082f).coerceAtLeast(10f),
                             type = pu.type,
                             timeSec = animTime
                         )
                     }
 
-                    // Expressive top-down farmer characters with straw sun hats & carried golden chick
-                    val runR = (RUNNER_RADIUS * sMin).coerceAtLeast(13f)
+                    // Farmers with realistic walk/run stride cycle
+                    val runR = (RUNNER_RADIUS * scale).coerceAtLeast(12f)
                     for (r in runners) {
-                        val fc = Offset(r.x * w, r.y * h)
+                        val fc = Offset(center.x + r.x * scale, center.y + r.y * scale)
+                        val spdRatio = (hypot(r.vx, r.vy) / FARMER_RUN_SPEED).coerceIn(0f, 1.3f)
                         if (r.speedBoostTimer > 0f) {
                             drawSpeedAura(fc, runR * 1.32f, animTime)
                         }
@@ -871,21 +949,22 @@ fun ChickenStealScreen(
                             facingAngleRad = r.facingAngle,
                             playerId = r.id,
                             carrying = r.carrying,
-                            timeSec = animTime
+                            timeSec = animTime,
+                            walkPhase = r.walkPhase,
+                            speedRatio = spdRatio
                         )
                     }
 
-                    // Feather bursts
+                    // Feather bursts & sprint dust
                     for (f in feathers) {
                         drawCircle(
                             color = f.color.copy(alpha = f.life.coerceIn(0f, 1f)),
-                            radius = (5.dp.toPx() * f.life).coerceAtLeast(1f),
-                            center = Offset(f.x * w, f.y * h)
+                            radius = (4.5.dp.toPx() * f.life).coerceAtLeast(1f),
+                            center = Offset(center.x + f.x * scale, center.y + f.y * scale)
                         )
                     }
                 }
 
-                // Steal flash badge
                 if (stealFlashTimer > 0f) {
                     Surface(
                         shape = RoundedCornerShape(50),
@@ -910,7 +989,7 @@ fun ChickenStealScreen(
                 text = s.chickenHint,
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
-                maxLines = 2
+                maxLines = 1
             )
         }
 

@@ -67,7 +67,11 @@ import kotlin.random.Random
 
 private const val BALL_RADIUS = 0.12f
 private const val INITIAL_ARENA_RADIUS = 0.98f
-private const val MIN_ARENA_RADIUS = 0.68f
+private const val STAGE1_ARENA_RADIUS = 0.86f
+private const val MIN_ARENA_RADIUS = 0.74f
+private const val SHRINK_STAGE1_SEC = 15f
+private const val SHRINK_STAGE2_SEC = 30f
+private const val SHRINK_TRANSITION_SEC = 2.2f
 private const val DASH_COOLDOWN_SEC = 2.6f
 private const val MAX_WRESTLER_SPEED = 1.35f
 
@@ -251,8 +255,22 @@ fun SumoBumperScreen(
                     }
                 }
 
-                // Very gentle shrinking ring (0.98 -> 0.68 over ~71s) for balanced tense duels
-                arenaRadius = (INITIAL_ARENA_RADIUS - elapsed * 0.0042f).coerceAtLeast(MIN_ARENA_RADIUS)
+                // Two gentle timed shrink stages: at 15s (0.98 -> 0.86) and at 30s (0.86 -> 0.74), then stay fixed
+                arenaRadius = when {
+                    elapsed < SHRINK_STAGE1_SEC -> INITIAL_ARENA_RADIUS
+                    elapsed < SHRINK_STAGE1_SEC + SHRINK_TRANSITION_SEC -> {
+                        val t = ((elapsed - SHRINK_STAGE1_SEC) / SHRINK_TRANSITION_SEC).coerceIn(0f, 1f)
+                        val smooth = t * t * (3f - 2f * t)
+                        INITIAL_ARENA_RADIUS + (STAGE1_ARENA_RADIUS - INITIAL_ARENA_RADIUS) * smooth
+                    }
+                    elapsed < SHRINK_STAGE2_SEC -> STAGE1_ARENA_RADIUS
+                    elapsed < SHRINK_STAGE2_SEC + SHRINK_TRANSITION_SEC -> {
+                        val t = ((elapsed - SHRINK_STAGE2_SEC) / SHRINK_TRANSITION_SEC).coerceIn(0f, 1f)
+                        val smooth = t * t * (3f - 2f * t)
+                        STAGE1_ARENA_RADIUS + (MIN_ARENA_RADIUS - STAGE1_ARENA_RADIUS) * smooth
+                    }
+                    else -> MIN_ARENA_RADIUS
+                }
 
                 // Spawn glowing Power-Ups inside the safe dohyo area
                 powerSpawnTimer -= dt

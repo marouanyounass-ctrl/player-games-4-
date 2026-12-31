@@ -29,63 +29,77 @@ private val FarmerSkin = Color(0xFFF3C69D)
 private val StrawHatMain = Color(0xFFF1D27E)
 private val StrawHatDark = Color(0xFFB78A38)
 
-/** Deterministic rural grass tufts & wildflowers so the field looks organic without flickering. */
-private val GrassTufts: List<Triple<Float, Float, Int>> = List(42) { i ->
-    val x = ((i * 37 + 13) % 94 + 3) / 100f
-    val y = ((i * 53 + 29) % 94 + 3) / 100f
-    Triple(x, y, i % 3)
+/** Deterministic rural grass tufts & wildflowers arranged inside the circular yard. */
+private val GrassTufts: List<Triple<Float, Float, Int>> = List(38) { i ->
+    val angle = i * 2.39996f
+    val rad = (((i * 29 + 11) % 86) / 100f) * 0.92f
+    Triple(cos(angle) * rad, sin(angle) * rad, i % 3)
 }
 
 /**
- * Draws a warm rural countryside pasture (بادية ريفية) arena with dirt trails,
- * rustic wooden fence border, grass tufts, wildflowers, and a realistic woven-straw center nest.
+ * Draws a warm circular rural countryside pasture (بادية ريفية) arena with dirt trails,
+ * rustic circular wooden post fence border, grass tufts, wildflowers, and a woven-straw center nest.
  */
 fun DrawScope.drawFarmArena(
-    penRadiusNorm: Float,
+    arenaRadius: Float,
+    penRadius: Float,
     timeSec: Float
 ) {
-    val w = size.width
-    val h = size.height
-    val cx = w / 2f
-    val cy = h / 2f
-    val sMin = size.minDimension
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    val scale = size.minDimension / 2f
+    val outerR = (arenaRadius * scale).coerceAtLeast(40f)
+    val penR = (penRadius * scale).coerceAtLeast(24f)
 
-    // Warm sun-baked rural meadow gradient
-    drawRect(
-        brush = Brush.radialGradient(
-            colors = listOf(DesertGrassCenter, DesertGrassMid, DesertGrassEdge),
-            center = Offset(cx, cy),
-            radius = (size.maxDimension * 0.68f).coerceAtLeast(1f)
-        )
+    // Soft grounding drop shadow beneath the circular farmyard
+    drawCircle(
+        color = Color(0x44000000),
+        radius = (outerR + 8.dp.toPx()).coerceAtLeast(1f),
+        center = Offset(cx, cy + 5.dp.toPx())
     )
 
-    // Subtle diagonal dirt footpaths connecting the 4 farm corners to the center nest
-    val pathW = (sMin * 0.085f).coerceAtLeast(16f)
-    drawLine(DirtPath.copy(alpha = 0.52f), Offset(0f, 0f), Offset(w, h), pathW, StrokeCap.Round)
-    drawLine(DirtPath.copy(alpha = 0.52f), Offset(w, 0f), Offset(0f, h), pathW, StrokeCap.Round)
+    // Earthy wooden rim under fence
+    drawCircle(
+        color = WoodFence,
+        radius = (outerR + 6.dp.toPx()).coerceAtLeast(1f),
+        center = Offset(cx, cy)
+    )
 
-    // Grass tufts & tiny rural wildflowers
+    // Main circular sun-baked rural meadow floor
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(DesertGrassCenter, DesertGrassMid, DesertGrassEdge),
+            center = Offset(cx - outerR * 0.12f, cy - outerR * 0.12f),
+            radius = (outerR * 1.12f).coerceAtLeast(1f)
+        ),
+        radius = outerR,
+        center = Offset(cx, cy)
+    )
+
+    // Subtle diagonal dirt footpaths connecting the 4 farm corner nests to the center nest
+    val pathW = (outerR * 0.16f).coerceAtLeast(12f)
+    val pathReach = outerR * 0.88f
+    val diag = pathReach * 0.7071f
+    drawLine(DirtPath.copy(alpha = 0.48f), Offset(cx - diag, cy - diag), Offset(cx + diag, cy + diag), pathW, StrokeCap.Round)
+    drawLine(DirtPath.copy(alpha = 0.48f), Offset(cx + diag, cy - diag), Offset(cx - diag, cy + diag), pathW, StrokeCap.Round)
+
+    // Grass tufts & tiny rural wildflowers clipped safely inside the circle
     for ((gx, gy, kind) in GrassTufts) {
-        val px = gx * w
-        val py = gy * h
+        val px = cx + gx * outerR * 0.90f
+        val py = cy + gy * outerR * 0.90f
         if (kind == 0) {
-            // Tiny green grass blades
-            drawLine(Color(0xFF5D7A32), Offset(px, py), Offset(px - 4f, py - 8f), 2f, StrokeCap.Round)
-            drawLine(Color(0xFF70913D), Offset(px, py), Offset(px + 3f, py - 9f), 2f, StrokeCap.Round)
+            drawLine(Color(0xFF5D7A32), Offset(px, py), Offset(px - 3.5f, py - 7.5f), 2f, StrokeCap.Round)
+            drawLine(Color(0xFF70913D), Offset(px, py), Offset(px + 2.8f, py - 8.5f), 2f, StrokeCap.Round)
         } else if (kind == 1) {
-            // Tiny white/gold desert daisy
-            drawCircle(Color(0xFFFFF8E1).copy(alpha = 0.85f), radius = 3.2f, center = Offset(px, py))
-            drawCircle(Color(0xFFFFCA28), radius = 1.4f, center = Offset(px, py))
+            drawCircle(Color(0xFFFFF8E1).copy(alpha = 0.85f), radius = 3f, center = Offset(px, py))
+            drawCircle(Color(0xFFFFCA28), radius = 1.3f, center = Offset(px, py))
         } else {
-            // Small pebble
-            drawOval(Color(0x45634A2F), Offset(px - 4f, py - 2.5f), Size(8f, 5f))
+            drawOval(Color(0x45634A2F), Offset(px - 3.5f, py - 2.2f), Size(7f, 4.4f))
         }
     }
 
     // Realistic woven-straw chicken nest in the center!
-    val penR = (penRadiusNorm * sMin).coerceAtLeast(28f)
-    // Outer soft dirt ring & shadow
-    drawCircle(Color(0x443B2914), radius = penR * 1.12f, center = Offset(cx, cy + 4f))
+    drawCircle(Color(0x3D3B2914), radius = penR * 1.12f, center = Offset(cx, cy + 3f))
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(Color(0xFFA0743A), HayDark),
@@ -95,7 +109,6 @@ fun DrawScope.drawFarmArena(
         radius = penR * 1.08f,
         center = Offset(cx, cy)
     )
-    // Inner warm cozy hay floor
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(HayLight, HayMid, HayDark),
@@ -105,8 +118,7 @@ fun DrawScope.drawFarmArena(
         radius = penR * 0.88f,
         center = Offset(cx, cy)
     )
-    // Layered criss-cross straw twigs around nest rim for authentic woven look
-    val twigCount = 34
+    val twigCount = 30
     for (i in 0 until twigCount) {
         val a = i * (2.0 * PI / twigCount)
         val rInner = penR * (0.78f + (i % 3) * 0.04f)
@@ -118,18 +130,32 @@ fun DrawScope.drawFarmArena(
             color = if (i % 2 == 0) HayLight else Color(0xFFB58632),
             start = start,
             end = end,
-            strokeWidth = (sMin * 0.012f).coerceIn(2f, 4.5f),
+            strokeWidth = (outerR * 0.022f).coerceIn(1.8f, 4f),
             cap = StrokeCap.Round
         )
     }
-    // Gentle rustic wooden fence posts around the nest perimeter
-    val postCount = 12
+
+    // Circular rustic wooden rail + fence posts around the outer ring perimeter
+    drawCircle(
+        color = WoodFenceTop,
+        radius = outerR,
+        center = Offset(cx, cy),
+        style = Stroke(width = 5.5.dp.toPx())
+    )
+    drawCircle(
+        color = Color(0xFF4A2E16),
+        radius = outerR + 3.dp.toPx(),
+        center = Offset(cx, cy),
+        style = Stroke(width = 2.dp.toPx())
+    )
+    val postCount = 18
+    val postR = (outerR * 0.036f).coerceIn(3.5f, 7f)
     for (i in 0 until postCount) {
-        val a = i * (2.0 * PI / postCount) + sin(timeSec * 0.1f) * 0.0
-        val px = cx + (cos(a) * penR * 1.08f).toFloat()
-        val py = cy + (sin(a) * penR * 1.08f).toFloat()
-        drawCircle(WoodFence, radius = (sMin * 0.019f).coerceAtLeast(3.5f), center = Offset(px, py))
-        drawCircle(WoodFenceTop, radius = (sMin * 0.011f).coerceAtLeast(2f), center = Offset(px - 1f, py - 1f))
+        val a = i * (2.0 * PI / postCount) + sin(timeSec * 0.0f)
+        val px = cx + (cos(a) * outerR).toFloat()
+        val py = cy + (sin(a) * outerR).toFloat()
+        drawCircle(WoodFence, radius = postR * 1.15f, center = Offset(px, py))
+        drawCircle(WoodFenceTop, radius = postR * 0.72f, center = Offset(px - 0.8f, py - 0.8f))
     }
 }
 
@@ -142,7 +168,6 @@ fun DrawScope.drawCornerHayNest(center: Offset, radius: Float, ownerColor: Color
     drawCircle(HayDark, radius = radius * 0.94f, center = center)
     drawCircle(HayMid, radius = radius * 0.80f, center = center)
     drawCircle(ownerColor, radius = radius, center = center, style = Stroke(3.dp.toPx()))
-    // Subtle straw rim twigs
     for (i in 0 until 14) {
         val a = i * (2.0 * PI / 14.0)
         val p1 = Offset(center.x + (cos(a) * radius * 0.72f).toFloat(), center.y + (sin(a) * radius * 0.72f).toFloat())
@@ -152,68 +177,88 @@ fun DrawScope.drawCornerHayNest(center: Offset, radius: Float, ownerColor: Color
 }
 
 /**
- * Draws a cute, detailed fluffy chicken/hen with feathered body, wing, red comb, beak & eye.
+ * Draws a cute, detailed fluffy chicken/hen facing its travel direction with wing flutter & leg stride.
  */
-fun DrawScope.drawChicken(center: Offset, radius: Float, bobOffset: Float = 0f, goldenTint: Boolean = false) {
+fun DrawScope.drawChicken(
+    center: Offset,
+    radius: Float,
+    bobOffset: Float = 0f,
+    goldenTint: Boolean = false,
+    facingAngleRad: Float = 0f,
+    scared: Boolean = false,
+    stridePhase: Float = 0f
+) {
     val r = radius.coerceAtLeast(5.5f)
     val c = Offset(center.x, center.y + bobOffset)
     val bodyColor = if (goldenTint) Color(0xFFFFE082) else Color(0xFFFFF3CC)
     val shadeColor = if (goldenTint) Color(0xFFFFB300) else Color(0xFFE6CF9A)
+    val facingLeft = cos(facingAngleRad) < -0.05f
+    val flipX = if (facingLeft) -1f else 1f
+    val legSwing = sin(stridePhase) * r * (if (scared) 0.42f else 0.16f)
+    val wingLift = if (scared) kotlin.math.abs(sin(stridePhase * 1.6f)) * r * 0.28f else 0f
 
     // Ground shadow stays pinned beneath bobbing chicken
     drawOval(Color(0x3A000000), Offset(center.x - r * 0.8f, center.y + r * 0.45f), Size(r * 1.6f, r * 0.65f))
-    // Cute orange legs peeking underneath
-    drawLine(Color(0xFFEF6C00), Offset(c.x - r * 0.25f, c.y + r * 0.5f), Offset(c.x - r * 0.32f, c.y + r * 0.95f), 2f, StrokeCap.Round)
-    drawLine(Color(0xFFEF6C00), Offset(c.x + r * 0.25f, c.y + r * 0.5f), Offset(c.x + r * 0.32f, c.y + r * 0.95f), 2f, StrokeCap.Round)
 
-    // Plump oval feathered body
-    drawOval(shadeColor, Offset(c.x - r * 1.02f, c.y - r * 0.80f), Size(r * 2.04f, r * 1.64f))
-    drawOval(bodyColor, Offset(c.x - r * 0.92f, c.y - r * 0.72f), Size(r * 1.84f, r * 1.44f))
+    withTransform({
+        translate(c.x, c.y)
+        scale(scaleX = flipX, scaleY = 1f, pivot = Offset.Zero)
+        rotate(degrees = (sin(facingAngleRad) * 14f).coerceIn(-18f, 18f), pivot = Offset.Zero)
+    }) {
+        // Cute orange legs animating as chicken walks/runs
+        drawLine(Color(0xFFEF6C00), Offset(-r * 0.25f, r * 0.48f), Offset(-r * 0.30f + legSwing, r * 0.96f), 2.1f, StrokeCap.Round)
+        drawLine(Color(0xFFEF6C00), Offset(r * 0.25f, r * 0.48f), Offset(r * 0.30f - legSwing, r * 0.96f), 2.1f, StrokeCap.Round)
 
-    // Fluffy wing arc on side
-    drawArc(
-        color = shadeColor,
-        startAngle = 30f,
-        sweepAngle = 155f,
-        useCenter = false,
-        topLeft = Offset(c.x - r * 0.62f, c.y - r * 0.28f),
-        size = Size(r * 0.95f, r * 0.72f),
-        style = Stroke(width = (r * 0.20f).coerceAtLeast(1.4f), cap = StrokeCap.Round)
-    )
+        // Plump oval feathered body
+        drawOval(shadeColor, Offset(-r * 1.02f, -r * 0.80f), Size(r * 2.04f, r * 1.64f))
+        drawOval(bodyColor, Offset(-r * 0.92f, -r * 0.72f), Size(r * 1.84f, r * 1.44f))
 
-    // Tiny triangular tail feathers on left
-    val tail = Path().apply {
-        moveTo(c.x - r * 0.85f, c.y - r * 0.1f)
-        lineTo(c.x - r * 1.28f, c.y - r * 0.45f)
-        lineTo(c.x - r * 1.18f, c.y + r * 0.15f)
-        close()
+        // Fluffy wing arc that flaps upward when scared/fleeing
+        drawArc(
+            color = shadeColor,
+            startAngle = 30f,
+            sweepAngle = 155f,
+            useCenter = false,
+            topLeft = Offset(-r * 0.62f, -r * 0.28f - wingLift),
+            size = Size(r * 0.95f, r * 0.72f),
+            style = Stroke(width = (r * 0.22f).coerceAtLeast(1.4f), cap = StrokeCap.Round)
+        )
+
+        // Tiny triangular tail feathers on back
+        val tail = Path().apply {
+            moveTo(-r * 0.85f, -r * 0.1f)
+            lineTo(-r * 1.28f, -r * 0.45f)
+            lineTo(-r * 1.18f, r * 0.15f)
+            close()
+        }
+        drawPath(tail, color = bodyColor)
+
+        // Red comb on crown
+        drawCircle(Color(0xFFE53935), radius = (r * 0.24f).coerceAtLeast(1.8f), center = Offset(r * 0.22f, -r * 0.82f))
+        drawCircle(Color(0xFFE53935), radius = (r * 0.20f).coerceAtLeast(1.6f), center = Offset(r * 0.48f, -r * 0.74f))
+
+        // Pointed orange beak
+        val beak = Path().apply {
+            moveTo(r * 0.88f, -r * 0.24f)
+            lineTo(r * 1.38f, -r * 0.02f)
+            lineTo(r * 0.88f, r * 0.22f)
+            close()
+        }
+        drawPath(beak, color = Color(0xFFFF6D00))
+
+        // Red wattle under beak
+        drawCircle(Color(0xFFD32F2F), radius = (r * 0.16f).coerceAtLeast(1.3f), center = Offset(r * 0.85f, r * 0.30f))
+
+        // Bright expressive eye (slightly wider when startled!)
+        val eyeScale = if (scared) 1.22f else 1f
+        drawCircle(Color(0xFF1A1614), radius = (r * 0.18f * eyeScale).coerceAtLeast(1.5f), center = Offset(r * 0.56f, -r * 0.24f))
+        drawCircle(Color.White, radius = (r * 0.07f * eyeScale).coerceAtLeast(0.8f), center = Offset(r * 0.60f, -r * 0.29f))
     }
-    drawPath(tail, color = bodyColor)
-
-    // Red comb on crown
-    drawCircle(Color(0xFFE53935), radius = (r * 0.24f).coerceAtLeast(1.8f), center = Offset(c.x + r * 0.22f, c.y - r * 0.82f))
-    drawCircle(Color(0xFFE53935), radius = (r * 0.20f).coerceAtLeast(1.6f), center = Offset(c.x + r * 0.48f, c.y - r * 0.74f))
-
-    // Pointed orange beak
-    val beak = Path().apply {
-        moveTo(c.x + r * 0.88f, c.y - r * 0.24f)
-        lineTo(c.x + r * 1.38f, c.y - r * 0.02f)
-        lineTo(c.x + r * 0.88f, c.y + r * 0.22f)
-        close()
-    }
-    drawPath(beak, color = Color(0xFFFF6D00))
-
-    // Red wattle under beak
-    drawCircle(Color(0xFFD32F2F), radius = (r * 0.16f).coerceAtLeast(1.3f), center = Offset(c.x + r * 0.85f, c.y + r * 0.30f))
-
-    // Bright eye
-    drawCircle(Color(0xFF1A1614), radius = (r * 0.18f).coerceAtLeast(1.5f), center = Offset(c.x + r * 0.56f, c.y - r * 0.24f))
-    drawCircle(Color.White, radius = (r * 0.07f).coerceAtLeast(0.8f), center = Offset(c.x + r * 0.60f, c.y - r * 0.29f))
 }
 
 /**
  * Draws an expressive top-down farmer character wearing a classic straw sun hat
- * with a player-colored ribbon, denim overalls, and swinging arms.
+ * with realistic stride-linked footsteps, arm swings, subtle lean while running, and carried chick.
  */
 fun DrawScope.drawFarmerAvatar(
     center: Offset,
@@ -221,18 +266,40 @@ fun DrawScope.drawFarmerAvatar(
     facingAngleRad: Float,
     playerId: PlayerId,
     carrying: Boolean,
-    timeSec: Float
+    timeSec: Float,
+    walkPhase: Float = 0f,
+    speedRatio: Float = 0f
 ) {
     val r = radius.coerceAtLeast(12f)
     val deg = (facingAngleRad * 180.0 / PI).toFloat()
+    val sp = speedRatio.coerceIn(0f, 1.3f)
+    val stride = sin(walkPhase) * r * (0.28f * sp.coerceAtMost(1f))
+    val sway = sin(walkPhase) * (4.5f * sp.coerceAtMost(1f))
+    val stretchX = 1f + sp * 0.08f
+    val stretchY = 1f - sp * 0.04f
 
-    // Shadow
-    drawCircle(Color(0x50000000), radius = r * 1.08f, center = Offset(center.x + 2f, center.y + 4f))
+    // Shadow slightly shifts with running bounce
+    drawCircle(Color(0x4D000000), radius = r * 1.06f, center = Offset(center.x + 2f, center.y + 4f))
 
     withTransform({
         translate(center.x, center.y)
-        rotate(degrees = deg, pivot = Offset.Zero)
+        rotate(degrees = deg + sway, pivot = Offset.Zero)
+        scale(scaleX = stretchX, scaleY = stretchY, pivot = Offset.Zero)
     }) {
+        // Animated walking boots peeking beneath shoulders
+        drawRoundRect(
+            color = Color(0xFF4E342E),
+            topLeft = Offset(-r * 0.18f + stride * 1.15f, -r * 0.62f),
+            size = Size(r * 0.44f, r * 0.30f),
+            cornerRadius = CornerRadius(r * 0.14f)
+        )
+        drawRoundRect(
+            color = Color(0xFF4E342E),
+            topLeft = Offset(-r * 0.18f - stride * 1.15f, r * 0.32f),
+            size = Size(r * 0.44f, r * 0.30f),
+            cornerRadius = CornerRadius(r * 0.14f)
+        )
+
         // Shoulders & player-colored shirt
         drawRoundRect(
             color = playerId.darkColor,
@@ -250,31 +317,34 @@ fun DrawScope.drawFarmerAvatar(
         drawRect(Color(0xFF2B5B9A), Offset(-r * 0.34f, -r * 0.52f), Size(r * 0.62f, r * 0.22f))
         drawRect(Color(0xFF2B5B9A), Offset(-r * 0.34f, r * 0.30f), Size(r * 0.62f, r * 0.22f))
 
-        // Outstretched arms (reaching forward when carrying!)
-        val armX = if (carrying) r * 0.72f else r * 0.46f
-        drawCircle(FarmerSkin, radius = r * 0.25f, center = Offset(armX, -r * 0.56f))
-        drawCircle(FarmerSkin, radius = r * 0.25f, center = Offset(armX, r * 0.56f))
+        // Swinging arms (opposite to feet when walking/running, tucked forward when carrying!)
+        val armBase = if (carrying) r * 0.72f else r * 0.42f
+        val armSwing = if (carrying) 0f else stride * 0.85f
+        drawCircle(FarmerSkin, radius = r * 0.25f, center = Offset(armBase - armSwing, -r * 0.58f))
+        drawCircle(FarmerSkin, radius = r * 0.25f, center = Offset(armBase + armSwing, r * 0.58f))
 
         // Golden straw sun hat brim + ribbon + crown
         val hatR = r * 0.74f
-        drawCircle(StrawHatDark, radius = hatR * 1.05f, center = Offset(r * 0.04f, 0f))
-        drawCircle(StrawHatMain, radius = hatR, center = Offset(r * 0.04f, 0f))
-        // Woven straw brim detail ring
-        drawCircle(StrawHatDark.copy(alpha = 0.45f), radius = hatR * 0.78f, center = Offset(r * 0.04f, 0f), style = Stroke(1.6f))
-        // Player-colored ribbon around hat crown
-        drawCircle(playerId.color, radius = hatR * 0.56f, center = Offset(r * 0.04f, 0f))
-        drawCircle(StrawHatMain, radius = hatR * 0.42f, center = Offset(r * 0.04f, 0f))
+        val hatShift = sp * r * 0.06f
+        drawCircle(StrawHatDark, radius = hatR * 1.05f, center = Offset(r * 0.04f + hatShift, 0f))
+        drawCircle(StrawHatMain, radius = hatR, center = Offset(r * 0.04f + hatShift, 0f))
+        drawCircle(StrawHatDark.copy(alpha = 0.45f), radius = hatR * 0.78f, center = Offset(r * 0.04f + hatShift, 0f), style = Stroke(1.6f))
+        drawCircle(playerId.color, radius = hatR * 0.56f, center = Offset(r * 0.04f + hatShift, 0f))
+        drawCircle(StrawHatMain, radius = hatR * 0.42f, center = Offset(r * 0.04f + hatShift, 0f))
         drawCircle(playerId.color, radius = r * 1.02f, center = Offset.Zero, style = Stroke(width = if (carrying) 3.dp.toPx() else 1.8.dp.toPx()))
     }
 
-    // Captured fluffy chicken perched right in front/overhead when carrying!
+    // Captured fluffy chicken perched right overhead when carrying!
     if (carrying) {
         val bob = sin(timeSec * 12f) * 2.5.dp.toPx()
         drawChicken(
             center = Offset(center.x, center.y - r * 1.05f),
-            radius = (r * 0.52f).coerceAtLeast(6.5f),
+            radius = (r * 0.50f).coerceAtLeast(6.5f),
             bobOffset = bob,
-            goldenTint = true
+            goldenTint = true,
+            facingAngleRad = facingAngleRad,
+            scared = true,
+            stridePhase = walkPhase * 1.4f
         )
     }
 }
