@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,6 +33,7 @@ jobs:
 
       - name: Build APK
         run: |
+          sed -i "s/versionCode = .*/versionCode = ${{ github.run_number }}/" app/build.gradle.kts
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -37,3 +41,11 @@ jobs:
         with:
           name: player-games-4-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish update
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk PlayerGames4.apk
+          gh release create "v${{ github.run_number }}" PlayerGames4.apk --title "Version ${{ github.run_number }}" --notes "Update" --latest
