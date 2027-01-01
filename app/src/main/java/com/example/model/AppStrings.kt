@@ -148,7 +148,11 @@ data class UiStrings(
     val xoHint: String,
     val xoVsAiLabel: String,
     val xoTwoPlayersLabel: String,
-    val xoRoundLabel: String
+    val xoRoundLabel: String,
+    val updateAvailableTitle: String,
+    val updateAvailableBody: String,
+    val updateNowAction: String,
+    val updateLaterAction: String
 ) {
     fun difficultyLabel(diff: AiDifficulty): String = when (diff) {
         AiDifficulty.EASY -> difficultyEasy
@@ -364,7 +368,11 @@ val ArabicStrings = UiStrings(
     xoHint = "اضغط على أي مربع فارغ لوضع رمزك",
     xoVsAiLabel = "ضد الذكاء الاصطناعي",
     xoTwoPlayersLabel = "لاعبان على نفس الهاتف",
-    xoRoundLabel = "مباراة"
+    xoRoundLabel = "مباراة",
+    updateAvailableTitle = "يوجد تحديث جديد",
+    updateAvailableBody = "يتوفر إصدار أحدث من التطبيق. اضغط «تحديث» لتنزيل النسخة الجديدة من المتصفح.",
+    updateNowAction = "تحديث",
+    updateLaterAction = "لاحقاً"
 )
 
 val EnglishStrings = UiStrings(
@@ -569,7 +577,11 @@ val EnglishStrings = UiStrings(
     xoHint = "Tap any empty square to place your mark",
     xoVsAiLabel = "vs AI",
     xoTwoPlayersLabel = "2 Players Local",
-    xoRoundLabel = "Match"
+    xoRoundLabel = "Match",
+    updateAvailableTitle = "New Update Available",
+    updateAvailableBody = "A newer version of the app is ready. Tap Update to download the latest APK in your browser.",
+    updateNowAction = "Update",
+    updateLaterAction = "Later"
 )
 
 fun stringsFor(language: AppLanguage): UiStrings =

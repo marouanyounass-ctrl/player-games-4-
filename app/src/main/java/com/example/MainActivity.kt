@@ -56,6 +56,7 @@ import com.example.ui.components.AccessoriesDialog
 import com.example.ui.components.CloudHistoryDialog
 import com.example.ui.components.RoundResultOverlay
 import com.example.ui.components.SettingsDialog
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.games.ChickenStealScreen
 import com.example.ui.games.SnakeBattleScreen
 import com.example.ui.games.SumoBumperScreen
@@ -67,6 +68,8 @@ import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.WelcomeScreen
 import com.example.ui.theme.PartyBattleTheme
+import com.example.update.AppUpdateChecker
+import com.example.update.AppUpdateInfo
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -83,6 +86,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val firebaseAvailable = remember { isFirebaseConfigured(applicationContext) }
             var showSplash by rememberSaveable { mutableStateOf(true) }
+            var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+            var updateDismissed by rememberSaveable { mutableStateOf(false) }
+
+            LaunchedEffect(Unit) {
+                availableUpdate = AppUpdateChecker.checkForUpdate(BuildConfig.VERSION_CODE)
+            }
 
             AnimatedContent(
                 targetState = showSplash,
@@ -107,6 +116,31 @@ class MainActivity : ComponentActivity() {
                     FirebaseAwareRoot(
                         onMusicEnabledChanged = { enabled -> musicEngine.setEnabled(enabled) }
                     )
+                }
+            }
+
+            val pendingUpdate = availableUpdate
+            if (!showSplash && pendingUpdate != null && !updateDismissed) {
+                val savedLang = remember(showSplash) { AppLanguage.fromCode(store.loadLanguageCode()) }
+                val savedDark = remember(showSplash) { store.loadDarkTheme() }
+                val layoutDir = if (savedLang == AppLanguage.EN) LayoutDirection.Ltr else LayoutDirection.Rtl
+                PartyBattleTheme(darkTheme = savedDark) {
+                    CompositionLocalProvider(
+                        LocalStrings provides stringsFor(savedLang),
+                        LocalLayoutDirection provides layoutDir
+                    ) {
+                        UpdateAvailableDialog(
+                            updateInfo = pendingUpdate,
+                            onUpdate = {
+                                updateDismissed = true
+                                AppUpdateChecker.openUpdateInBrowser(
+                                    context = this@MainActivity,
+                                    downloadUrl = pendingUpdate.downloadUrl
+                                )
+                            },
+                            onLater = { updateDismissed = true }
+                        )
+                    }
                 }
             }
         }
